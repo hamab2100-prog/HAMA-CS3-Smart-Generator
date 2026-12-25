@@ -153,5 +153,38 @@ class BlueprintTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 generate_cs3_package(empty_report(), tmp, plugin_name="x" * 121)
 
+    def test_manifest_verifier_accepts_intact_generated_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = generate_cs3_package(empty_report(), tmp)
+            checked = verify_generation_manifest(result["manifest_path"])
+            self.assertTrue(checked["valid"])
+            self.assertEqual(checked["status"], "VERIFIED")
+            self.assertGreaterEqual(checked["verified_files"], 10)
+            self.assertEqual(cli_main(["verify-cs3", result["manifest_path"]]), 0)
+
+    def test_manifest_verifier_detects_modified_artifact(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = generate_cs3_package(empty_report(), tmp)
+            target = Path(tmp) / "README.md"
+            target.write_text(target.read_text(encoding="utf-8") + "tampered\\n", encoding="utf-8")
+            checked = verify_generation_manifest(result["manifest_path"])
+            self.assertFalse(checked["valid"])
+            self.assertTrue(any("README.md" in x and ("MISMATCH" in x) for x in checked["errors"]))
+
+    def test_manifest_verifier_rejects_path_escape(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = {
+                "schema_version": 1,
+                "generator": "HAMA CS3 Smart Generator",
+                "artifact_type": "CLOUDSTREAM_CS3_STARTER_SCAFFOLD",
+                "files": [{"path": "../outside", "size_bytes": 0, "sha256": "0" * 64}],
+            }
+            manifest = root / "generation_manifest.json"
+            manifest.write_text(json.dumps(payload), encoding="utf-8")
+            checked = verify_generation_manifest(manifest)
+            self.assertFalse(checked["valid"])
+            self.assertIn("MANIFEST_PATH_ESCAPES_ROOT:0", checked["errors"])
+
 if __name__ == "__main__":
     unittest.main()
