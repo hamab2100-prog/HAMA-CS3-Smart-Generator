@@ -83,12 +83,12 @@ class WebSourceAdapter:
         ".html", ".json", ".py", ".java", ".kt", ".swift", ".cs", ".go", ".rs",
     }
     REQUEST_PATTERN = re.compile(
-        r"(?P<client>fetch|axios(?:\\.(?:get|post|put|patch|delete))?|request)"
-        r"\\s*\\(\\s*['\\\"](?P<url>[^'\\\"]{1,2048})['\\\"]",
+        r"(?P<client>fetch|axios(?:\.(?:get|post|put|patch|delete))?|request)"
+        r"\s*\(\s*['\"](?P<url>[^'\"]{1,2048})['\"]",
         re.IGNORECASE,
     )
     METHOD_PATTERN = re.compile(
-        r"method\\s*:\\s*['\\\"](GET|POST|PUT|PATCH|DELETE)['\\\"]",
+        r"method\s*:\s*['\"](GET|POST|PUT|PATCH|DELETE)['\"]",
         re.IGNORECASE,
     )
 
