@@ -92,7 +92,17 @@ class WebSourceAdapter:
         re.IGNORECASE,
     )
     METHOD_PATTERN = re.compile(
-        r"method\s*:\s*['\"](GET|POST|PUT|PATCH|DELETE)['\"]",
+        r"method\\s*:\\s*['\\"](GET|POST|PUT|PATCH|DELETE)['\\"]",
+        re.IGNORECASE,
+    )
+    AUTH_PATTERN = re.compile(
+        r"\\b(authorization|bearer|oauth2?|access[_-]?token|refresh[_-]?token|"
+        r"login|signin|authenticate|set-cookie)\\b",
+        re.IGNORECASE,
+    )
+    SESSION_PATTERN = re.compile(
+        r"\\b(session(?:id|token)?|cookie|credentials|withcredentials|"
+        r"samesite|csrf|xsrf)\\b",
         re.IGNORECASE,
     )
 
@@ -193,6 +203,32 @@ class WebSourceAdapter:
                         "static_only": True,
                     },
                 ))
+            for line_number, line in enumerate(lines, start=1):
+                for pattern, capability, operation in (
+                    (self.AUTH_PATTERN, "auth.flow", "auth_reference"),
+                    (self.SESSION_PATTERN, "session.flow", "session_reference"),
+                ):
+                    marker = pattern.search(line)
+                    if not marker:
+                        continue
+                    if len(findings) >= self.MAX_FINDINGS:
+                        return findings
+                    findings.append(CanonicalFinding(
+                        capability=capability,
+                        operation=operation,
+                        evidence=(Evidence(
+                            source="web-source-static",
+                            locator=f"{relative_path}:{line_number}",
+                            confidence=EvidenceConfidence.INFERRED,
+                            excerpt="Authentication/session identifier reference detected; source value omitted.",
+                            kind=EvidenceKind.STATIC_SOURCE,
+                        ),),
+                        attributes={
+                            "indicator": marker.group(1).lower(),
+                            "static_only": True,
+                            "secret_value_extracted": False,
+                        },
+                    ))
         return findings
 
 
