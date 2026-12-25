@@ -70,17 +70,17 @@ class BlueprintTests(unittest.TestCase):
             for relative in required:
                 self.assertTrue((root / relative).is_file(), relative)
             runtime_path = root / required[4]
-            plugin_path = root / required[5]
-            provider_path = root / required[6]
+            engine_path = root / required[5]
+            plugin_path = root / required[6]
+            provider_path = root / required[7]
             runtime = runtime_path.read_text(encoding="utf-8")
+            engine = engine_path.read_text(encoding="utf-8")
             plugin = plugin_path.read_text(encoding="utf-8")
             provider = provider_path.read_text(encoding="utf-8")
             self.assertIn("@CloudstreamPlugin", plugin)
             self.assertIn("registerMainAPI(GeneratedProvider())", plugin)
-            engine_path = root / required[5]
-            engine = engine_path.read_text(encoding="utf-8")
-            self.assertIn("interface RuntimeTransport", engine) if "interface RuntimeTransport" in engine else self.assertIn("fun interface RuntimeTransport", engine)
-            self.assertIn(\"evidenceStatus == \\\"CONFIRMED\\\"\", engine)
+            self.assertIn("fun interface RuntimeTransport", engine)
+            self.assertIn('evidenceStatus == "CONFIRMED"', engine)
             self.assertIn("baseUri.host", engine)
             self.assertEqual(result["plugin_scaffold_status"], "BUILDABLE_SCAFFOLD_GENERATED")
             self.assertEqual(result["generation_status"], "BLOCKED")
