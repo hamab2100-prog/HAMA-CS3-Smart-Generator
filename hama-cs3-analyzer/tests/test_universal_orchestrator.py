@@ -200,8 +200,8 @@ class UniversalOrchestratorTests(unittest.TestCase):
             (root / "src").mkdir(parents=True)
             (root / "package.json").write_text('{"name":"auth-fixture"}', encoding="utf-8")
             (root / "src" / "auth.js").write_text(
-                'const authorization = "Bearer sensitive-value";\\n'
-                'const sessionToken = "another-sensitive-value";\\n',
+                'const authorization = "Bearer sensitive-value";\n'
+                'const sessionToken = "another-sensitive-value";\n',
                 encoding="utf-8",
             )
             report = UniversalAnalysisOrchestrator().analyze(root)
