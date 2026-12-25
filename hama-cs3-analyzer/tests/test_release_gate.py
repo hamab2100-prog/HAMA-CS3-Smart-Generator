@@ -64,6 +64,15 @@ class ReleaseGateTests(unittest.TestCase):
             contract["api_operations"]["search"] = {"path": "/invented"}
             gate = evaluate_release_gate({}, manifest, contract)
             self.assertIn("REAL_APP_INTEGRATION_STILL_BLOCKED", gate["blockers"])
+    def test_generator_consumes_original_universal_release_context(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = empty_report()
+            report["release_gate_context"] = {"runtime_plans": [],
+                "backend_plans": [{"execution_enabled": True, "base_url": None, "credentials": None}],
+                "operation_contracts": [], "exchanges": []}
+            result = generate_cs3_package(report, Path(tmp) / "generated")
+            self.assertEqual("BLOCKED", result["release_readiness"]["status"])
+            self.assertIn("BACKEND_EXECUTION_DISABLED", result["release_readiness"]["blockers"])
     def test_invalid_manifest_blocks_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "missing.json"
