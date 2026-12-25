@@ -66,6 +66,8 @@ class UniversalOrchestratorTests(unittest.TestCase):
             self.assertEqual("hama.cs3.universal-analysis/v1", report["schema"])
             self.assertEqual(["fixture.web.bundle"], report["adapters"])
             self.assertEqual("graphql", report["findings"][0]["protocol"])
+            self.assertEqual("runtime.http", report["runtime_plans"][0]["adapter"])
+            self.assertEqual(0, report["runtime_plans"][0]["network_requests_performed"])
 
             generator_input = universal_report_to_generator_input(report)
             self.assertEqual([], validate_analysis_report(generator_input))
