@@ -2,7 +2,7 @@
 
 Isolated cloud-side **static APK analysis system** designed strictly according to the approved Phase A and Phase B architecture.
 
-> **Scope notice:** This package implements **Phase C only**. It contains **no CS3 plugin generator** and **no Phase D Android app code**.
+> **Scope notice:** This package implements **Phase C only**. It includes a non-executing CS3 blueprint assessment generator; it does **not** generate a runnable Cloudstream plugin or include Phase D Android app code.
 
 ## Engines Integrated
 
@@ -32,3 +32,16 @@ All external CLI engines fail honestly with status `UNAVAILABLE` (never fabricat
 
 `coveragePct = round((weighted_completed_stages / total_applicable_stages) * 100, 1)`
 where each engine contributes to its assigned internal stages (`A`–`E`) and unavailable/failed engines are explicitly subtracted and listed under `incompleteItems`.
+
+
+## CS3 Blueprint Assessment
+
+After producing `analysis_report.json` with the `analyze` command, create an evidence-preserving blueprint assessment:
+
+```bash
+python -m analyzer.cli generate-cs3 ./out_report/analysis_report.json --out-dir ./out_cs3
+```
+
+The output contains `cs3_blueprint.json` and a `README.md` listing unresolved blockers. The status is intentionally conservative: static symbol references do not prove API behavior, authentication/session requirements, or playable streams. This command does **not** create or claim to create an executable Cloudstream plugin.
+
+The workflow tests use synthetic fixtures only. No real APK is uploaded or executed by CI.

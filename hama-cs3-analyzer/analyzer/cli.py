@@ -11,6 +11,7 @@ from analyzer.cache import SmartCache
 from analyzer.envelope import DEFAULT_MAX_PLAINTEXT_SIZE, HARD_POLICY_MAX_DEK_SIZE, MIN_ZIP_EOCD_BYTES
 from analyzer.orchestrator import AdaptiveApkOrchestrator
 from analyzer.report_renderer import write_html_report, write_json_report
+from analyzer.cs3_generator import generate_cs3_package
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -25,6 +26,10 @@ def main(argv: list[str] | None = None) -> int:
     analyze_p.add_argument("--cache-dir", type=Path, default=None, help="Optional Smart Cache directory.")
     analyze_p.add_argument("--job-id", type=str, default=None, help="Optional UUIDv4 job identifier.")
     analyze_p.add_argument("--max-size-bytes", type=int, default=DEFAULT_MAX_PLAINTEXT_SIZE, help="Maximum APK file size in bytes (22..1 GiB).")
+
+    generate_p = sub.add_parser("generate-cs3", help="Generate a non-runnable CS3 blueprint package from an existing analysis JSON report.")
+    generate_p.add_argument("report", type=Path, help="Path to analysis_report.json produced by the analyze command.")
+    generate_p.add_argument("--out-dir", type=Path, default=Path("./out_cs3"), help="Blueprint package output directory.")
 
     args = parser.parse_args(argv)
 
@@ -64,6 +69,19 @@ def main(argv: list[str] | None = None) -> int:
                 ensure_ascii=False,
             )
         )
+        return 0
+
+    if args.command == "generate-cs3":
+        if not args.report.is_file():
+            print(f"Analysis report not found: {args.report}", file=sys.stderr)
+            return 2
+        try:
+            report = json.loads(args.report.read_text(encoding="utf-8"))
+            result = generate_cs3_package(report, args.out_dir)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as ex:
+            print(f"Could not generate CS3 blueprint: {ex}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
 
     return 1

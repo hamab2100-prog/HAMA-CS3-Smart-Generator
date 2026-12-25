@@ -7,6 +7,7 @@ from pathlib import Path
 
 from analyzer.cs3_blueprint import build_blueprint
 from analyzer.cs3_generator import generate_cs3_package
+from analyzer.cli import main as cli_main
 
 
 def empty_report():
@@ -50,6 +51,15 @@ class BlueprintTests(unittest.TestCase):
             self.assertEqual(saved["generation_status"], "BLOCKED")
             self.assertEqual(result["generation_status"], "BLOCKED")
             self.assertIn("does not claim", readme_path.read_text(encoding="utf-8"))
+
+    def test_cli_generates_blueprint_from_saved_analysis_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report_path = Path(tmp) / "analysis_report.json"
+            output_dir = Path(tmp) / "out"
+            report_path.write_text(json.dumps(empty_report()), encoding="utf-8")
+            self.assertEqual(cli_main(["generate-cs3", str(report_path), "--out-dir", str(output_dir)]), 0)
+            self.assertTrue((output_dir / "cs3_blueprint.json").is_file())
+            self.assertTrue((output_dir / "README.md").is_file())
 
     def test_invalid_report_type_rejected(self):
         with self.assertRaises(TypeError):
