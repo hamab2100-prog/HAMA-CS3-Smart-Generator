@@ -60,6 +60,13 @@ def describe_artifact(path: Path) -> ArtifactDescriptor:
         raise ValueError("Artifact path must be a regular file or directory.")
 
     suffix = resolved.suffix.lower()
+    if suffix == ".har":
+        return ArtifactDescriptor(
+            path=resolved,
+            kind=ArtifactKind.NETWORK_CAPTURE,
+            media_type="application/json",
+            metadata={"name": resolved.name, "size_bytes": resolved.stat().st_size},
+        )
     extension_kinds = {
         ".apk": ArtifactKind.ANDROID_APK,
         ".aab": ArtifactKind.ANDROID_AAB,
