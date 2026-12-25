@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from analyzer.engines.base import AnalyzerEngine, EngineOutput
-from analyzer.envelope import MIN_ZIP_EOCD_BYTES
+from analyzer.envelope import DEFAULT_MAX_PLAINTEXT_SIZE, MIN_ZIP_EOCD_BYTES
 from analyzer.models import EngineRun, EngineStatus
 
 MAX_UNCOMPRESSED_BYTES = 1500 * 1024 * 1024  # 1.5 GiB Zip-Bomb ceiling
@@ -21,11 +21,38 @@ _PK_LOCAL_MAGIC = b"PK\x03\x04"
 _DEX_RE = re.compile(r"^classes\d*\.dex$")
 _SO_RE = re.compile(r"^lib/([^/]+)/([^/]+\.so)$")
 _SIGN_RE = re.compile(r"^META-INF/[^/]+\.(RSA|DSA|EC)$", re.IGNORECASE)
+_V1_SF_RE = re.compile(r"^META-INF/[^/]+\.SF$", re.IGNORECASE)
+_V1_MANIFEST = "META-INF/MANIFEST.MF"
+_APK_SIG_BLOCK_MAGIC = b"APK Sig Block 42"
+
+
+def _has_apk_signing_block(apk_path: Path, central_dir_offset: int) -> bool:
+    """Detect the v2/v3 signing block structurally; this does not cryptographically verify it."""
+    if central_dir_offset < 32:
+        return False
+    try:
+        with apk_path.open("rb") as fh:
+            fh.seek(central_dir_offset - 24)
+            footer = fh.read(24)
+            if len(footer) != 24 or footer[8:] != _APK_SIG_BLOCK_MAGIC:
+                return False
+            block_size = int.from_bytes(footer[:8], "little")
+            block_start = central_dir_offset - block_size - 8
+            if block_size < 24 or block_start < 0:
+                return False
+            fh.seek(block_start)
+            first_size = fh.read(8)
+            return len(first_size) == 8 and int.from_bytes(first_size, "little") == block_size
+    except OSError:
+        return False
 
 
 class ZipAnalyzerEngine(AnalyzerEngine):
     name = "ZIP_ANALYZER"
     stage = "A_INITIAL_INSPECTION"
+
+    def __init__(self, max_file_size_bytes: int = DEFAULT_MAX_PLAINTEXT_SIZE) -> None:
+        self.max_file_size_bytes = max_file_size_bytes
 
     def detect_version(self) -> Optional[str]:
         return "stdlib-zipfile"
@@ -52,6 +79,17 @@ class ZipAnalyzerEngine(AnalyzerEngine):
             )
 
         file_size = apk_path.stat().st_size
+        if file_size > self.max_file_size_bytes:
+            return EngineOutput(
+                run=EngineRun(
+                    engine=self.name,
+                    version=self.detect_version(),
+                    status=EngineStatus.FAIL,
+                    stage=self.stage,
+                    elapsed_ms=int((time.monotonic() - start) * 1000),
+                    reason=f"APK size ({file_size} bytes) exceeds configured limit ({self.max_file_size_bytes} bytes).",
+                )
+            )
         if file_size < MIN_ZIP_EOCD_BYTES:
             return EngineOutput(
                 run=EngineRun(
@@ -105,7 +143,9 @@ class ZipAnalyzerEngine(AnalyzerEngine):
                 native_libs: List[str] = []
                 has_manifest = False
                 has_resources_arsc = False
-                is_signed = False
+                has_v1_signature = False
+                has_v1_sf = False
+                has_v1_manifest = False
                 json_assets: List[str] = []
                 media_hints: List[str] = []
 
@@ -144,7 +184,11 @@ class ZipAnalyzerEngine(AnalyzerEngine):
                     elif _DEX_RE.match(fname):
                         dex_files.append(fname)
                     elif _SIGN_RE.match(fname):
-                        is_signed = True
+                        has_v1_signature = True
+                    elif _V1_SF_RE.match(fname):
+                        has_v1_sf = True
+                    elif fname.upper() == _V1_MANIFEST:
+                        has_v1_manifest = True
                     elif m := _SO_RE.match(fname):
                         native_abis.add(m.group(1))
                         native_libs.append(f"{m.group(1)}/{m.group(2)}")
@@ -155,6 +199,7 @@ class ZipAnalyzerEngine(AnalyzerEngine):
                     if any(k in low for k in ("exo", "media3", "vlc", "ffmpeg", "hls", "dash", "player", "iptv", "m3u")):
                         media_hints.append(fname)
 
+                has_v2plus_signing_block = _has_apk_signing_block(apk_path, zf.start_dir)
                 bad_entry = zf.testzip()
                 if bad_entry is not None:
                     return EngineOutput(
@@ -240,6 +285,8 @@ class ZipAnalyzerEngine(AnalyzerEngine):
                     "json_asset_count": len(json_assets),
                     "media_hint_count": len(media_hints),
                     "uncompressed_bytes": total_uncompressed,
+                    "v1_signature_detected": bool(has_v1_signature and has_v1_sf and has_v1_manifest),
+                    "v2_v3_signing_block_detected": has_v2plus_signing_block,
                 },
             ),
             metadata_updates={
@@ -249,7 +296,7 @@ class ZipAnalyzerEngine(AnalyzerEngine):
                 "native_abis": sorted(native_abis),
                 "has_manifest": has_manifest,
                 "has_resources_arsc": has_resources_arsc,
-                "is_signed": is_signed,
+                "is_signed": bool((has_v1_signature and has_v1_sf and has_v1_manifest) or has_v2plus_signing_block),
                 "entry_count": len(infos),
                 "uncompressed_bytes": total_uncompressed,
             },
