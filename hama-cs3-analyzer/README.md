@@ -99,3 +99,6 @@ The canonical finding schema carries capability, operation, protocol, method, pa
 The universal report is `universal_analysis.json`. For APK analysis it also embeds the legacy detailed report, preserving compatibility with the existing CS3 blueprint. For other adapter-supported artifacts, the universal handoff creates a conservative CS3 scaffold with unknown application identity and explicit blockers.
 
 **Support boundary:** this is an extensible multi-artifact architecture, not a claim that every platform or protected application can already be deeply analyzed. Encrypted, DRM-protected, obfuscated, unavailable, or unsupported artifacts may yield partial findings or no adapter match. Static inspection never executes the target application and never proves that a generated provider can authenticate, load content, or play media.
+
+
+Runtime protocol adapters are independently extensible through the `hama_cs3.runtime_adapters` Python entry-point group. The built-in HTTP adapter creates REST/JSON/GraphQL request plans only when a candidate includes confirmed evidence and a safe relative path. Custom protocols can register separate adapters without changing the analyzer registry or CS3 generator. Runtime plans are descriptive only: they perform zero network requests and do not contain credentials.
