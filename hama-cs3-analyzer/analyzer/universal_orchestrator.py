@@ -10,7 +10,6 @@ from analyzer.universal_analysis import (
     AnalyzerRegistry,
     ArtifactDescriptor,
     CanonicalFinding,
-    Evidence,
     EvidenceConfidence,
 )
 from analyzer.runtime_adapters import (
