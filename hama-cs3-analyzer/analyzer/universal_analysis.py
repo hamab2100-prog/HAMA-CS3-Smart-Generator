@@ -28,6 +28,19 @@ class EvidenceConfidence(str, Enum):
     UNKNOWN = "UNKNOWN"
 
 
+class EvidenceKind(str, Enum):
+    STATIC_SOURCE = "STATIC_SOURCE"
+    STATIC_BINARY = "STATIC_BINARY"
+    ARCHIVE_STRING = "ARCHIVE_STRING"
+    NETWORK_REQUEST = "NETWORK_REQUEST"
+    NETWORK_RESPONSE = "NETWORK_RESPONSE"
+    AUTH_FLOW = "AUTH_FLOW"
+    SESSION_FLOW = "SESSION_FLOW"
+    PLAYBACK_FLOW = "PLAYBACK_FLOW"
+    MANUAL_VERIFIED = "MANUAL_VERIFIED"
+    UNKNOWN = "UNKNOWN"
+
+
 @dataclass(frozen=True)
 class ArtifactDescriptor:
     path: Path
@@ -44,6 +57,7 @@ class Evidence:
     locator: str
     confidence: EvidenceConfidence
     excerpt: str | None = None
+    kind: EvidenceKind = EvidenceKind.UNKNOWN
 
 
 @dataclass(frozen=True)
@@ -145,4 +159,19 @@ def confirmed_evidence(finding: CanonicalFinding) -> tuple[Evidence, ...]:
         if item.confidence is EvidenceConfidence.CONFIRMED
         and item.source.strip()
         and item.locator.strip()
+    )
+
+
+def runtime_confirming_evidence(finding: CanonicalFinding) -> tuple[Evidence, ...]:
+    """Only direct request captures or explicit manual verification can authorize runtime plans.
+
+    A static code reference may be confirmed as a code fact, but it does not prove
+    that a request is sent, reachable, accepted, or still valid at runtime.
+    """
+    return tuple(
+        item for item in confirmed_evidence(finding)
+        if item.kind in {
+            EvidenceKind.NETWORK_REQUEST,
+            EvidenceKind.MANUAL_VERIFIED,
+        }
     )
