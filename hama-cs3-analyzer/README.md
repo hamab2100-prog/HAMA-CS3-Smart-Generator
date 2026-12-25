@@ -102,3 +102,8 @@ The universal report is `universal_analysis.json`. For APK analysis it also embe
 
 
 Runtime protocol adapters are independently extensible through the `hama_cs3.runtime_adapters` Python entry-point group. The built-in HTTP adapter creates REST/JSON/GraphQL request plans only when a candidate includes confirmed evidence and a safe relative path. Custom protocols can register separate adapters without changing the analyzer registry or CS3 generator. Runtime plans are descriptive only: they perform zero network requests and do not contain credentials.
+
+
+### Session, authentication, and request context boundaries
+
+Generated runtime contracts expose `ProviderSessionStore`, `ProviderAuthenticator`, and `ProviderRequestAuthorizer` independently. The host must supply secure platform storage and the target app's proven authentication flow; no OAuth grant, cookie format, token endpoint, refresh behavior, or credential is guessed or embedded. Runtime requests accept explicit headers so a verified authorizer can attach per-request context. These interfaces are extension points, not a claim that a target app's authentication has been discovered or implemented.
