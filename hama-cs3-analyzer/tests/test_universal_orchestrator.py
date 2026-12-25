@@ -119,6 +119,49 @@ class UniversalOrchestratorTests(unittest.TestCase):
                         archive.writestr(name, data)
                 self.assertEqual(expected, describe_artifact(artifact).kind, filename)
 
+    def test_har_capture_import_redacts_sensitive_fields_and_never_confirms_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            har = Path(directory) / "fixture.har"
+            payload = {
+                "log": {"entries": [{
+                    "request": {
+                        "method": "POST",
+                        "url": "https://api.example.test/v1/users/123456?access_token=secret-query",
+                        "headers": [{"name": "Authorization", "value": "Bearer secret-header"}],
+                        "cookies": [{"name": "session", "value": "secret-cookie"}],
+                        "postData": {"text": "secret-body"},
+                    },
+                    "response": {
+                        "status": 200,
+                        "content": {"text": "secret-response"},
+                        "headers": [{"name": "Set-Cookie", "value": "secret-set-cookie"}],
+                    },
+                }]}
+            }
+            har.write_text(json.dumps(payload), encoding="utf-8")
+            report = UniversalAnalysisOrchestrator().analyze(har)
+            self.assertIn("network.har.import", report["adapters"])
+            request = next(x for x in report["findings"] if x["capability"] == "network.request")
+            response = next(x for x in report["findings"] if x["capability"] == "network.response")
+            self.assertEqual("/v1/users/{redacted}", request["path_template"])
+            self.assertEqual("POST", request["method"])
+            self.assertEqual("INFERRED", request["evidence"][0]["confidence"])
+            self.assertEqual("NETWORK_REQUEST", request["evidence"][0]["kind"])
+            self.assertEqual("NETWORK_RESPONSE", response["evidence"][0]["kind"])
+            self.assertEqual(200, response["attributes"]["status_code"])
+            serialized = json.dumps(report)
+            for secret in ("secret-query", "secret-header", "secret-cookie",
+                           "secret-body", "secret-response", "secret-set-cookie"):
+                self.assertNotIn(secret, serialized)
+            self.assertEqual([], report["runtime_plans"])
+
+    def test_har_import_rejects_oversized_entry_sets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            har = Path(directory) / "large.har"
+            har.write_text(json.dumps({"log": {"entries": [{}] * 2001}}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "2000-entry"):
+                UniversalAnalysisOrchestrator().analyze(har)
+
     def test_unknown_directory_is_not_assumed_to_be_a_source_tree(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "random-folder"
