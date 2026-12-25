@@ -27,10 +27,16 @@ jobs:
     timeout-minutes: 15
 
     steps:
-      - name: Checkout clean analyzer code
-        uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Download clean analyzer source archive (SHA-256 repository compatible)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/hama-source.tar.gz"
+          curl -fL --retry 3 "https://github.com/${GITHUB_REPOSITORY}/archive/refs/heads/main.tar.gz" -o "$ARCHIVE"
+          mkdir -p "$GITHUB_WORKSPACE"
+          tar -xzf "$ARCHIVE" --strip-components=1 -C "$GITHUB_WORKSPACE"
+          test -f "$GITHUB_WORKSPACE/hama-cs3-analyzer/requirements.txt" -o -f "$GITHUB_WORKSPACE/requirements.txt"
+          rm -f "$ARCHIVE"
 
       - name: Detect analyzer directory & validate inputs
         id: meta
