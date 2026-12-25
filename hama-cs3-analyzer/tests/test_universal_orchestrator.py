@@ -351,6 +351,8 @@ class UniversalOrchestratorTests(unittest.TestCase):
             "limitations": [],
         }
         normalized = universal_report_to_generator_input(report)
+        self.assertEqual([], normalized["release_gate_context"]["runtime_plans"])
+        self.assertEqual([], normalized["release_gate_context"]["backend_plans"])
         self.assertEqual([], validate_analysis_report(normalized))
         self.assertEqual("src/api.js", normalized["findings"][0]["evidence"][0]["symbol"])
         self.assertIsNone(
