@@ -9,7 +9,7 @@ from analyzer.universal_analysis import (
     Evidence,
     EvidenceConfidence,
     EvidenceKind,
-    runtime_confirming_evidence,
+    is_runtime_authorizing_evidence,
 )
 
 
@@ -66,13 +66,7 @@ class HttpRuntimeAdapter:
             "path_template": path,
             "evidence_refs": [
                 evidence.locator for evidence in candidate.evidence
-                if evidence in runtime_confirming_evidence(
-                    CanonicalFinding(
-                        capability=candidate.capability,
-                        operation="runtime_evidence_check",
-                        evidence=candidate.evidence,
-                    )
-                )
+                if is_runtime_authorizing_evidence(evidence)
             ],
             "network_requests_performed": 0,
         }
@@ -101,12 +95,7 @@ class RuntimeAdapterRegistry:
         for candidate in candidates:
             confirmed = tuple(
                 item for item in candidate.evidence
-                if item.confidence is EvidenceConfidence.CONFIRMED
-                and item.source.strip() and item.locator.strip()
-                and item.kind in {
-                    EvidenceKind.NETWORK_REQUEST,
-                    EvidenceKind.MANUAL_VERIFIED,
-                }
+                if is_runtime_authorizing_evidence(item)
             )
             if not confirmed:
                 raise RuntimeAdapterSelectionError(
