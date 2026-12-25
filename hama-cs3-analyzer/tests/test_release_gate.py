@@ -4,18 +4,25 @@ from pathlib import Path
 from analyzer.cs3_generator import generate_cs3_package
 from analyzer.release_gate import evaluate_release_gate
 
+
+def empty_report():
+    domains = ("LIVE_TV", "CHANNELS", "CATEGORIES", "MOVIES", "SERIES", "EPISODES", "SEARCH", "DETAILS")
+    return {
+        "apk": {"package_name": "org.example.fixture", "app_label": "Release Gate Fixture", "sha256": "a" * 64},
+        "content_summary": {name: {"status": "UNKNOWN", "confirmed_count": 0, "inferred_count": 0, "sample_symbols": []} for name in domains},
+        "playback_summary": {"players_detected": [], "formats_referenced": [], "evidence_count": 0},
+    }
+
 def safe_contract():
     return {"integration_status": "REQUIRES_REAL_APP_EVIDENCE",
         "api_operations": {"search": None, "playback": None}}
 
 class ReleaseGateTests(unittest.TestCase):
     def generated_manifest(self, directory):
-        from tests.test_cs3_generator import empty_report
         result = generate_cs3_package(empty_report(), Path(directory) / "generated")
         return result["manifest_path"]
     def test_generator_reports_safe_synthetic_only_not_real_integration(self):
         with tempfile.TemporaryDirectory() as tmp:
-            from tests.test_cs3_generator import empty_report
             result = generate_cs3_package(empty_report(), Path(tmp) / "generated")
             gate = result["release_readiness"]
             self.assertEqual("SAFE_SYNTHETIC_ONLY", gate["status"])
