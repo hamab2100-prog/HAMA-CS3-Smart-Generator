@@ -170,6 +170,13 @@ class UniversalOrchestratorTests(unittest.TestCase):
             (root / "pyproject.toml").write_text("[project]", encoding="utf-8")
             self.assertEqual(ArtifactKind.SOURCE_TREE, describe_artifact(root).kind)
 
+    def test_detects_har_capture_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            har = Path(directory) / "capture.har"
+            har.write_text('{"log":{"entries":[]}}', encoding="utf-8")
+            artifact = describe_artifact(har)
+            self.assertEqual(ArtifactKind.NETWORK_CAPTURE, artifact.kind)
+
     def test_detects_web_source_tree(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "web"
