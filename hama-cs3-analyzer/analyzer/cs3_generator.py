@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from analyzer.cs3_blueprint import build_blueprint
 from analyzer.cs3_contract import build_integration_contract
+from analyzer.cs3_preflight import validate_integration_contract
 
 def _slug(value: str) -> str:
     value = re.sub(r"[^A-Za-z0-9]+", "", value)
@@ -145,6 +146,8 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
     contract = build_integration_contract(report)
     (target / "cs3_blueprint.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (target / "provider_contract.json").write_text(json.dumps(contract, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    preflight = validate_integration_contract(contract)
+    (target / "integration_preflight.json").write_text(json.dumps(preflight, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     label = (plugin_name or payload.get("app_label") or payload.get("package_name") or "Generated CS3 Provider").strip()
     generated = _plugin_files(label, _slug(label))
     for relative_path, content in generated.items():
@@ -177,7 +180,9 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
         "plugin_project_path": str(target),
         "blueprint_path": str(target / "cs3_blueprint.json"),
         "readme_path": str(target / "README.md"),
-        "generated_files": sorted(generated.keys()) + ["cs3_blueprint.json", "provider_contract.json", "README.md"],
+        "generated_files": sorted(generated.keys()) + ["cs3_blueprint.json", "provider_contract.json", "integration_preflight.json", "README.md"],
         "integration_status": contract["integration_status"],
+        "integration_preflight_status": preflight["status"],
+        "integration_preflight_blockers": preflight["blockers"],
         "blockers": payload["blockers"],
     }
