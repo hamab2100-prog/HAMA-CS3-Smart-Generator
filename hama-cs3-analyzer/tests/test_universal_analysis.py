@@ -11,6 +11,8 @@ from analyzer.universal_analysis import (
     Evidence,
     EvidenceConfidence,
     confirmed_evidence,
+    ADAPTER_API_VERSION,
+    validate_analysis_adapter,
 )
 
 
@@ -85,6 +87,38 @@ class UniversalAnalysisTests(unittest.TestCase):
             ),
         )
         self.assertEqual(("request-1",), tuple(e.locator for e in confirmed_evidence(finding)))
+
+    def test_adapter_api_version_is_checked(self):
+        class FutureAdapter:
+            name = "future.adapter"
+            api_version = ADAPTER_API_VERSION + 1
+            def supports(self, artifact):
+                return True
+            def analyze(self, artifact):
+                return []
+
+        with self.assertRaisesRegex(ValueError, "API version"):
+            AnalyzerRegistry([FutureAdapter()])
+
+    def test_adapter_name_is_validated(self):
+        class InvalidNameAdapter:
+            name = "invalid/name"
+            def supports(self, artifact):
+                return True
+            def analyze(self, artifact):
+                return []
+
+        with self.assertRaisesRegex(ValueError, "unsupported characters"):
+            AnalyzerRegistry([InvalidNameAdapter()])
+
+    def test_legacy_adapter_without_version_uses_current_contract(self):
+        adapter = FixtureAdapter(
+            "legacy-compatible",
+            {ArtifactKind.WEB_BUNDLE},
+            CanonicalFinding("catalog.search", "search"),
+        )
+        validate_analysis_adapter(adapter)
+        self.assertEqual(ADAPTER_API_VERSION, getattr(adapter, "api_version", 1))
 
     def test_adapter_must_return_canonical_findings(self):
         class BrokenAdapter:
