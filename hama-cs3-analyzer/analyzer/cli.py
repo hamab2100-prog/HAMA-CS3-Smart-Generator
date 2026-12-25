@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from analyzer.cache import SmartCache
+from analyzer.envelope import DEFAULT_MAX_PLAINTEXT_SIZE, HARD_POLICY_MAX_DEK_SIZE, MIN_ZIP_EOCD_BYTES
 from analyzer.orchestrator import AdaptiveApkOrchestrator
 from analyzer.report_renderer import write_html_report, write_json_report
 
@@ -23,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     analyze_p.add_argument("--out-dir", type=Path, default=Path("./out_report"), help="Report output dir.")
     analyze_p.add_argument("--cache-dir", type=Path, default=None, help="Optional Smart Cache directory.")
     analyze_p.add_argument("--job-id", type=str, default=None, help="Optional UUIDv4 job identifier.")
+    analyze_p.add_argument("--max-size-bytes", type=int, default=DEFAULT_MAX_PLAINTEXT_SIZE, help="Maximum APK file size in bytes (22..1 GiB).")
 
     args = parser.parse_args(argv)
 
@@ -32,8 +34,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "analyze":
+        if args.max_size_bytes < MIN_ZIP_EOCD_BYTES or args.max_size_bytes > HARD_POLICY_MAX_DEK_SIZE:
+            print("max-size-bytes must be within 22..1073741824.", file=sys.stderr)
+            return 2
+        if not args.apk.is_file():
+            print(f"APK file not found: {args.apk}", file=sys.stderr)
+            return 2
+        actual_size = args.apk.stat().st_size
+        if actual_size > args.max_size_bytes:
+            print(f"APK size ({actual_size} bytes) exceeds configured limit ({args.max_size_bytes} bytes).", file=sys.stderr)
+            return 2
         cache = SmartCache(args.cache_dir) if args.cache_dir else None
-        orch = AdaptiveApkOrchestrator(cache=cache)
+        orch = AdaptiveApkOrchestrator(cache=cache, max_file_size_bytes=args.max_size_bytes)
         report = orch.analyze(args.apk, job_id=args.job_id)
         json_path = args.out_dir / "analysis_report.json"
         html_path = args.out_dir / "analysis_report.html"
