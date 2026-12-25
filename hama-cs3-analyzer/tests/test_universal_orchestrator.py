@@ -61,6 +61,22 @@ class UniversalOrchestratorTests(unittest.TestCase):
             adapters = load_installed_adapters()
         self.assertEqual(["fixture.installed"], [item.name for item in adapters])
 
+    def test_packaged_example_plugin_is_discovered_via_entry_points(self):
+        from analyzer.universal_analysis import ArtifactDescriptor
+        from pathlib import Path
+
+        adapters = load_installed_adapters()
+        plugin = next(item for item in adapters if item.name == "example.fixture-source")
+        artifact = ArtifactDescriptor(
+            path=Path("fixture-source"),
+            kind=ArtifactKind.SOURCE_TREE,
+            metadata={"fixture_plugin_demo": True},
+        )
+        self.assertTrue(plugin.supports(artifact))
+        findings = list(plugin.analyze(artifact))
+        self.assertEqual("example.discovery", findings[0].capability)
+        self.assertEqual("INFERRED", findings[0].evidence[0].confidence.value)
+
     def test_invalid_installed_entry_point_fails_closed(self):
         class InvalidPlugin:
             name = "fixture.invalid"
