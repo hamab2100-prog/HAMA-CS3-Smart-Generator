@@ -201,7 +201,7 @@ class ArchiveStringAdapter:
     MAX_ENTRIES = 5_000
     MAX_ENTRY_BYTES = 2_000_000
     MAX_TOTAL_BYTES = 50_000_000
-    URL_PATTERN = re.compile(rb"https?://[^\\x00-\\x20\\\"'<>]{1,2048}", re.IGNORECASE)
+    URL_PATTERN = re.compile(rb"https?://[^\x00-\x20\"'<>]{1,2048}", re.IGNORECASE)
 
     SUPPORTED_KINDS = {
         ArtifactKind.ANDROID_AAB,
