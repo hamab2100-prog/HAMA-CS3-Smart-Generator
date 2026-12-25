@@ -82,6 +82,29 @@ class UniversalOrchestratorTests(unittest.TestCase):
             (root / "package.json").write_text('{"name":"fixture"}', encoding="utf-8")
             self.assertEqual(ArtifactKind.WEB_BUNDLE, describe_artifact(root).kind)
 
+    def test_builtin_web_adapter_extracts_only_inferred_static_requests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "web"
+            (root / "src").mkdir(parents=True)
+            (root / "package.json").write_text('{"name":"web-fixture"}', encoding="utf-8")
+            (root / "src" / "api.js").write_text(
+                'fetch("https://api.example.test/v1/search?token=do-not-copy");\\n'
+                'axios.post("/graphql", { query: "query Search" });\\n',
+                encoding="utf-8",
+            )
+            report = UniversalAnalysisOrchestrator().analyze(root)
+            self.assertIn("web.source.static", report["adapters"])
+            self.assertEqual(2, len(report["findings"]))
+            self.assertTrue(all(
+                finding["evidence"][0]["confidence"] == "INFERRED"
+                for finding in report["findings"]
+            ))
+            self.assertTrue(all(
+                "do-not-copy" not in json.dumps(finding)
+                for finding in report["findings"]
+            ))
+            self.assertEqual([], report["runtime_plans"])
+
     def test_generic_adapter_runs_through_orchestrator(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "web"
