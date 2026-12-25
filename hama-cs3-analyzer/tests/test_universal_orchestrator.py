@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from analyzer.artifact_detection import describe_artifact
 from analyzer.cs3_report import validate_analysis_report
@@ -17,6 +18,7 @@ from analyzer.universal_orchestrator import (
     UniversalAnalysisOrchestrator,
     universal_report_to_generator_input,
 )
+from analyzer.universal_adapters import load_installed_adapters
 
 
 class WebFixtureAdapter:
@@ -43,6 +45,39 @@ class WebFixtureAdapter:
 
 
 class UniversalOrchestratorTests(unittest.TestCase):
+    def test_installed_entry_point_factory_is_loaded_and_validated(self):
+        class PluginAdapter:
+            name = "fixture.installed"
+            def supports(self, artifact):
+                return artifact.kind is ArtifactKind.WEB_BUNDLE
+            def analyze(self, artifact):
+                return []
+
+        class EntryPoint:
+            def load(self):
+                return PluginAdapter
+
+        with patch("analyzer.universal_adapters.entry_points", return_value=[EntryPoint()]):
+            adapters = load_installed_adapters()
+        self.assertEqual(["fixture.installed"], [item.name for item in adapters])
+
+    def test_invalid_installed_entry_point_fails_closed(self):
+        class InvalidPlugin:
+            name = "fixture.invalid"
+            api_version = 999
+            def supports(self, artifact):
+                return True
+            def analyze(self, artifact):
+                return []
+
+        class EntryPoint:
+            def load(self):
+                return InvalidPlugin
+
+        with patch("analyzer.universal_adapters.entry_points", return_value=[EntryPoint()]):
+            with self.assertRaisesRegex(ValueError, "API version"):
+                load_installed_adapters()
+
     def test_detects_android_apk_container_from_contents(self):
         with tempfile.TemporaryDirectory() as directory:
             apk = Path(directory) / "fixture.apk"
