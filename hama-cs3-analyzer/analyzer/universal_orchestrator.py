@@ -47,7 +47,7 @@ class UniversalAnalysisOrchestrator:
 
     def __init__(self, adapters: list[object] | None = None) -> None:
         configured = [
-            ApkStaticAdapter(), WebSourceAdapter(), ArchiveStringAdapter(),
+            ApkStaticAdapter(), WebSourceAdapter(), ArchiveStringAdapter(), HarCaptureAdapter(),
             *load_installed_adapters(),
         ] if adapters is None else adapters
         self.registry = AnalyzerRegistry(configured)
