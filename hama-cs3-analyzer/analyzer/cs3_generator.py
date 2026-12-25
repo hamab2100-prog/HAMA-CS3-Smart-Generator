@@ -127,6 +127,44 @@ class GeneratedProvider : MainAPI() {{
     override suspend fun search(query: String): List<SearchResponse> = emptyList()
 }}
 """,
+        f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderSearchMapper.kt": f"""package {package_name}
+
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.SearchResponse
+
+/**
+ * Converts verified backend items into Cloudstream search cards.
+ * Episodes are intentionally excluded; they belong to a series load response.
+ */
+fun MainAPI.mapProviderItems(items: List<ProviderItem>): List<SearchResponse> =
+    items.mapNotNull {{ item ->
+        val itemUrl = item.url ?: item.id
+        when (item.kind) {{
+            ContentKind.LIVE -> newLiveSearchResponse(
+                name = item.title,
+                url = itemUrl,
+                fix = false
+            ) {{
+                posterUrl = item.posterUrl
+            }}
+            ContentKind.MOVIE -> newMovieSearchResponse(
+                name = item.title,
+                url = itemUrl,
+                fix = false
+            ) {{
+                posterUrl = item.posterUrl
+            }}
+            ContentKind.SERIES -> newTvSeriesSearchResponse(
+                name = item.title,
+                url = itemUrl,
+                fix = false
+            ) {{
+                posterUrl = item.posterUrl
+            }}
+            ContentKind.EPISODE -> null
+        }}
+    }}
+""",
         f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntime.kt": f"""package {package_name}
 
 /** Typed integration boundary. Implement only from verified app traffic and source behavior. */
