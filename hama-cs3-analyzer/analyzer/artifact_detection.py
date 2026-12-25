@@ -40,7 +40,16 @@ def describe_artifact(path: Path) -> ArtifactDescriptor:
         if (resolved / "package.json").is_file() or (resolved / "index.html").is_file():
             kind = ArtifactKind.WEB_BUNDLE
         else:
-            kind = ArtifactKind.SOURCE_TREE
+            source_markers = {
+                ".git", "pyproject.toml", "Cargo.toml", "go.mod", "pom.xml",
+                "build.gradle", "build.gradle.kts", "settings.gradle",
+                "settings.gradle.kts", "Makefile", "src", "app",
+            }
+            kind = (
+                ArtifactKind.SOURCE_TREE
+                if any((resolved / marker).exists() for marker in source_markers)
+                else ArtifactKind.UNKNOWN
+            )
         return ArtifactDescriptor(
             path=resolved,
             kind=kind,
