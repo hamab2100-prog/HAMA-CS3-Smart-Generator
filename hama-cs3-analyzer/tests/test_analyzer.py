@@ -186,16 +186,24 @@ class PhaseCAnalyzerTests(unittest.TestCase):
                 max_allowed_size=HARD_POLICY_MAX_DEK_SIZE * 2,
             )
 
-    def test_orchestrator_real_env_honestly_reports_unavailable_external_engines(self) -> None:
+    def test_orchestrator_real_env_honestly_reports_external_engine_outcomes(self) -> None:
         apk = _build_synthetic_apk(self.tmp / "sample.apk")
         orch = AdaptiveApkOrchestrator()
         report = orch.analyze(apk, job_id="11111111-2222-4333-8444-555555555555")
 
         statuses = {r.engine: r.status for r in report.engine_runs}
         self.assertEqual(statuses["ZIP_ANALYZER"], EngineStatus.PASS)
-        # In this sandbox container external binaries are missing and must NOT be faked as PASS
+
+        # This fixture deliberately contains a malformed binary manifest. An installed
+        # engine may correctly report FAIL while parsing it; only a missing executable
+        # must be reported as UNAVAILABLE. Never require CI-installed tools to be absent.
         for ext in ("AAPT2", "ANDROGUARD", "APKTOOL", "JADX"):
-            self.assertIn(statuses[ext], (EngineStatus.PASS, EngineStatus.UNAVAILABLE))
+            engine = orch.engines[ext]
+            if engine.detect_version() is None:
+                self.assertEqual(statuses[ext], EngineStatus.UNAVAILABLE, ext)
+            else:
+                self.assertIn(statuses[ext], (EngineStatus.PASS, EngineStatus.FAIL), ext)
+
         self.assertGreater(report.coverage.coverage_pct, 0.0)
         self.assertLessEqual(report.coverage.coverage_pct, 100.0)
 
