@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 from importlib.metadata import entry_points
+from pathlib import Path
+import re
+import zipfile
+from urllib.parse import urlsplit
 from typing import Iterable
 
 from analyzer.models import Confidence
@@ -63,6 +67,126 @@ class ApkStaticAdapter:
                 },
             ))
         return results
+
+
+
+
+class WebSourceAdapter:
+    """Bounded static scanner for web/source trees; observations remain inferred."""
+
+    name = "web.source.static"
+    MAX_FILES = 500
+    MAX_FILE_BYTES = 1_000_000
+    MAX_TOTAL_BYTES = 20_000_000
+    SOURCE_SUFFIXES = {
+        ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte",
+        ".html", ".json", ".py", ".java", ".kt", ".swift", ".cs", ".go", ".rs",
+    }
+    REQUEST_PATTERN = re.compile(
+        r"(?P<client>fetch|axios(?:\\.(?:get|post|put|patch|delete))?|request)"
+        r"\\s*\\(\\s*['\\\"](?P<url>[^'\\\"]{1,2048})['\\\"]",
+        re.IGNORECASE,
+    )
+    METHOD_PATTERN = re.compile(
+        r"method\\s*:\\s*['\\\"](GET|POST|PUT|PATCH|DELETE)['\\\"]",
+        re.IGNORECASE,
+    )
+
+    def supports(self, artifact: ArtifactDescriptor) -> bool:
+        return artifact.kind in {ArtifactKind.WEB_BUNDLE, ArtifactKind.SOURCE_TREE}
+
+    def _source_entries(self, artifact: ArtifactDescriptor):
+        if artifact.path.is_dir():
+            count = total = 0
+            for path in artifact.path.rglob("*"):
+                if not path.is_file() or path.suffix.lower() not in self.SOURCE_SUFFIXES:
+                    continue
+                if count >= self.MAX_FILES:
+                    break
+                try:
+                    size = path.stat().st_size
+                    if size > self.MAX_FILE_BYTES or total + size > self.MAX_TOTAL_BYTES:
+                        continue
+                    data = path.read_bytes()
+                except OSError:
+                    continue
+                count += 1
+                total += len(data)
+                yield path.relative_to(artifact.path).as_posix(), data
+            return
+        if zipfile.is_zipfile(artifact.path):
+            count = total = 0
+            try:
+                with zipfile.ZipFile(artifact.path) as archive:
+                    for info in archive.infolist():
+                        if info.is_dir() or Path(info.filename).suffix.lower() not in self.SOURCE_SUFFIXES:
+                            continue
+                        if count >= self.MAX_FILES:
+                            break
+                        if info.file_size > self.MAX_FILE_BYTES or total + info.file_size > self.MAX_TOTAL_BYTES:
+                            continue
+                        try:
+                            data = archive.read(info)
+                        except (OSError, RuntimeError, zipfile.BadZipFile):
+                            continue
+                        count += 1
+                        total += len(data)
+                        yield info.filename, data
+            except (OSError, zipfile.BadZipFile, RuntimeError):
+                return
+
+    def analyze(self, artifact: ArtifactDescriptor) -> Iterable[CanonicalFinding]:
+        findings = []
+        for relative_path, raw in self._source_entries(artifact):
+            source = raw.decode("utf-8", errors="replace")
+            lines = source.splitlines()
+            for match in self.REQUEST_PATTERN.finditer(source):
+                raw_url = match.group("url").strip()
+                if not raw_url or raw_url.startswith(("data:", "javascript:")):
+                    continue
+                try:
+                    parsed = urlsplit(raw_url)
+                except ValueError:
+                    continue
+                if parsed.scheme and parsed.scheme not in {"http", "https"}:
+                    continue
+                if parsed.username or parsed.password:
+                    continue
+                path = parsed.path or "/"
+                if not path.startswith("/") or path.startswith("//") or ".." in path.split("/"):
+                    continue
+                line_number = source.count("\\n", 0, match.start()) + 1
+                client = match.group("client").lower()
+                method_match = re.search(r"\\.(get|post|put|patch|delete)$", client)
+                method = method_match.group(1).upper() if method_match else "GET"
+                if not method_match:
+                    nearby = "\\n".join(lines[max(0, line_number - 1):line_number + 4])
+                    config_method = self.METHOD_PATTERN.search(nearby)
+                    if config_method:
+                        method = config_method.group(1).upper()
+                protocol = "graphql" if "graphql" in path.lower() else (
+                    parsed.scheme if parsed.scheme else "http"
+                )
+                findings.append(CanonicalFinding(
+                    capability="network.request",
+                    operation="request",
+                    protocol=protocol,
+                    method=method,
+                    path_template=path,
+                    evidence=(Evidence(
+                        source="web-source-static",
+                        locator=f"{relative_path}:{line_number}",
+                        confidence=EvidenceConfidence.INFERRED,
+                        excerpt=lines[line_number - 1][:240] if line_number <= len(lines) else None,
+                    ),),
+                    attributes={
+                        "client": client,
+                        "host": parsed.hostname,
+                        "query_present": bool(parsed.query),
+                        "static_only": True,
+                    },
+                ))
+        return findings
 
 
 def load_installed_adapters() -> list[object]:
