@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hama-cs3-analyzer-plugin-template"
+version = "0.1.0"
+description = "Minimal example third-party analyzer adapter for HAMA CS3"
+requires-python = ">=3.11"
+
+[project.entry-points."hama_cs3.analyzers"]
+fixture-source = "hama_cs3_fixture_adapter:FixtureSourceAdapter"
+
+[tool.setuptools]
+py-modules = ["hama_cs3_fixture_adapter"]
