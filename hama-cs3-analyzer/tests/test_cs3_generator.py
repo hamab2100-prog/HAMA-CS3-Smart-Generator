@@ -87,6 +87,16 @@ class BlueprintTests(unittest.TestCase):
             self.assertTrue(preflight["contract_valid"])
             self.assertFalse(preflight["integration_ready"])
             self.assertEqual(result["integration_preflight_status"], "BLOCKED")
+            manifest_path = root / "generation_manifest.json"
+            self.assertTrue(manifest_path.is_file())
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["artifact_type"], "CLOUDSTREAM_CS3_STARTER_SCAFFOLD")
+            self.assertGreaterEqual(len(manifest["files"]), 10)
+            import hashlib
+            for entry in manifest["files"]:
+                artifact = root / entry["path"]
+                self.assertTrue(artifact.is_file())
+                self.assertEqual(hashlib.sha256(artifact.read_bytes()).hexdigest(), entry["sha256"])
 
     def test_generator_sanitizes_plugin_package_name(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -104,6 +114,7 @@ class BlueprintTests(unittest.TestCase):
             self.assertTrue((output_dir / "GeneratedProvider/build.gradle.kts").is_file())
             self.assertTrue((output_dir / "provider_contract.json").is_file())
             self.assertTrue((output_dir / "integration_preflight.json").is_file())
+            self.assertTrue((output_dir / "generation_manifest.json").is_file())
             self.assertTrue((output_dir / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt").is_file())
 
     def test_preflight_rejects_malformed_contract(self):
