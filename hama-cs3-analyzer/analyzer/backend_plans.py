@@ -56,7 +56,7 @@ class UnknownBackendPlanAdapter:
     name = "backend.unknown.blocked"
     priority = 0
     api_version = BACKEND_ADAPTER_API_VERSION
-    def supports(self, operation): return True
+    def supports(self, operation): return operation.get("protocol") not in {"rest", "graphql", "custom"}
     def build_plan(self, operation):
         return {"adapter": self.name, "backend_interface": "ProviderBackend",
             "transport_interface": None, "requires_protocol_extension": True,
