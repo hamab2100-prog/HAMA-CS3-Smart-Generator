@@ -1,0 +1,113 @@
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from analyzer.artifact_detection import describe_artifact
+from analyzer.cs3_report import validate_analysis_report
+from analyzer.universal_analysis import (
+    ArtifactKind,
+    CanonicalFinding,
+    Evidence,
+    EvidenceConfidence,
+)
+from analyzer.universal_orchestrator import (
+    UniversalAnalysisOrchestrator,
+    universal_report_to_generator_input,
+)
+
+
+class WebFixtureAdapter:
+    name = "fixture.web.bundle"
+
+    def supports(self, artifact):
+        return artifact.kind is ArtifactKind.WEB_BUNDLE
+
+    def analyze(self, artifact):
+        return [
+            CanonicalFinding(
+                capability="catalog.search",
+                operation="search",
+                protocol="graphql",
+                method="POST",
+                path_template="/graphql",
+                evidence=(
+                    Evidence("fixture-adapter", "src/api.js:SearchQuery",
+                             EvidenceConfidence.CONFIRMED),
+                ),
+                attributes={"title": "Search operation"},
+            )
+        ]
+
+
+class UniversalOrchestratorTests(unittest.TestCase):
+    def test_detects_android_apk_container_from_contents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            apk = Path(directory) / "fixture.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"synthetic")
+                archive.writestr("classes.dex", b"dex\n035\x00synthetic")
+            self.assertEqual(ArtifactKind.ANDROID_APK, describe_artifact(apk).kind)
+
+    def test_detects_web_source_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "web"
+            root.mkdir()
+            (root / "package.json").write_text('{"name":"fixture"}', encoding="utf-8")
+            self.assertEqual(ArtifactKind.WEB_BUNDLE, describe_artifact(root).kind)
+
+    def test_generic_adapter_runs_through_orchestrator(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "web"
+            root.mkdir()
+            (root / "index.html").write_text("<html></html>", encoding="utf-8")
+            report = UniversalAnalysisOrchestrator(adapters=[WebFixtureAdapter()]).analyze(root)
+            self.assertEqual("hama.cs3.universal-analysis/v1", report["schema"])
+            self.assertEqual(["fixture.web.bundle"], report["adapters"])
+            self.assertEqual("graphql", report["findings"][0]["protocol"])
+
+            generator_input = universal_report_to_generator_input(report)
+            self.assertEqual([], validate_analysis_report(generator_input))
+            self.assertEqual("CONFIRMED", generator_input["content_summary"]["SEARCH"]["status"])
+            self.assertEqual(1, generator_input["content_summary"]["SEARCH"]["confirmed_count"])
+
+    def test_unsupported_artifact_is_not_misreported_as_analyzed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "unknown.bin"
+            path.write_bytes(b"not-an-app")
+            with self.assertRaisesRegex(ValueError, "no installed analysis adapter"):
+                UniversalAnalysisOrchestrator(adapters=[]).analyze(path)
+
+    def test_universal_generator_handoff_preserves_evidence_and_never_creates_mapping(self):
+        report = {
+            "schema": "hama.cs3.universal-analysis/v1",
+            "artifact": {"kind": "WEB_BUNDLE", "metadata": {"name": "web-fixture"}},
+            "adapters": ["fixture.web.bundle"],
+            "findings": [{
+                "capability": "catalog.search",
+                "operation": "search",
+                "protocol": "graphql",
+                "method": "POST",
+                "path_template": "/graphql",
+                "evidence": [{
+                    "source": "fixture",
+                    "locator": "src/api.js",
+                    "confidence": "CONFIRMED",
+                    "excerpt": None,
+                }],
+                "attributes": {"title": "Search"},
+            }],
+            "limitations": [],
+        }
+        normalized = universal_report_to_generator_input(report)
+        self.assertEqual([], validate_analysis_report(normalized))
+        self.assertEqual("src/api.js", normalized["findings"][0]["evidence"][0]["symbol"])
+        self.assertIsNone(
+            __import__("analyzer.cs3_contract", fromlist=["build_integration_contract"])
+            .build_integration_contract(normalized)["api_operations"]["search"]
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
