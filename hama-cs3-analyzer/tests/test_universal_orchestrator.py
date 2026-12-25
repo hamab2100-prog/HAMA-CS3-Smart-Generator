@@ -200,6 +200,9 @@ class UniversalOrchestratorTests(unittest.TestCase):
             report = UniversalAnalysisOrchestrator().analyze(root)
             self.assertIn("web.source.static", report["adapters"])
             self.assertEqual(2, len(report["findings"]))
+            graphql = next(item for item in report["protocol_analysis"] if item["endpoint_template"] == "/graphql")
+            self.assertEqual("INFERRED_CANDIDATE", graphql["classification"])
+            self.assertEqual("protocol.graphql", graphql["adapter"])
             self.assertEqual("POST", next(
                 item["method"] for item in report["findings"]
                 if item["path_template"] == "/graphql"
