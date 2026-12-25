@@ -10,6 +10,13 @@ from analyzer.universal_analysis import (
     AnalyzerRegistry,
     ArtifactDescriptor,
     CanonicalFinding,
+    Evidence,
+    EvidenceConfidence,
+)
+from analyzer.runtime_adapters import (
+    RuntimeAdapterSelectionError,
+    RuntimeOperationCandidate,
+    default_runtime_registry,
 )
 from analyzer.universal_adapters import ApkStaticAdapter, load_installed_adapters
 
@@ -45,6 +52,34 @@ class UniversalAnalysisOrchestrator:
                 "analysis adapter supports it."
             )
         findings = self.registry.analyze(artifact)
+        runtime_registry = default_runtime_registry()
+        runtime_candidates = []
+        runtime_blockers = []
+        for finding in findings:
+            if not (finding.protocol and finding.method and finding.path_template):
+                continue
+            evidence = tuple(
+                item for item in finding.evidence
+                if item.confidence is EvidenceConfidence.CONFIRMED
+                and item.source.strip() and item.locator.strip()
+            )
+            if not evidence:
+                runtime_blockers.append(
+                    f"Runtime candidate lacks confirmed evidence: {finding.capability}"
+                )
+                continue
+            runtime_candidates.append(RuntimeOperationCandidate(
+                capability=finding.capability,
+                protocol=finding.protocol,
+                method=finding.method,
+                path_template=finding.path_template,
+                evidence=evidence,
+            ))
+        try:
+            runtime_plans = runtime_registry.plan(runtime_candidates)
+        except RuntimeAdapterSelectionError as ex:
+            runtime_plans = []
+            runtime_blockers.append(str(ex))
         report: dict[str, Any] = {
             "schema": "hama.cs3.universal-analysis/v1",
             "artifact": {
@@ -57,6 +92,9 @@ class UniversalAnalysisOrchestrator:
             },
             "adapters": [adapter.name for adapter in selected],
             "findings": [self._finding_dict(item) for item in findings],
+            "runtime_adapters": list(runtime_registry.adapter_names),
+            "runtime_plans": runtime_plans,
+            "runtime_blockers": runtime_blockers,
             "limitations": [],
         }
         for adapter in selected:
