@@ -67,6 +67,14 @@ class UniversalOrchestratorTests(unittest.TestCase):
                         archive.writestr(name, data)
                 self.assertEqual(expected, describe_artifact(artifact).kind, filename)
 
+    def test_unknown_directory_is_not_assumed_to_be_a_source_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "random-folder"
+            root.mkdir()
+            self.assertEqual(ArtifactKind.UNKNOWN, describe_artifact(root).kind)
+            (root / "pyproject.toml").write_text("[project]", encoding="utf-8")
+            self.assertEqual(ArtifactKind.SOURCE_TREE, describe_artifact(root).kind)
+
     def test_detects_web_source_tree(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "web"
