@@ -68,8 +68,32 @@ class AnalysisAdapter(Protocol):
         """Return normalized observations with traceable evidence."""
 
 
+ADAPTER_API_VERSION = 1
+
+
 class AdapterSelectionError(ValueError):
     pass
+
+
+def validate_analysis_adapter(adapter: object) -> None:
+    """Validate the stable adapter boundary before a plugin enters the registry."""
+    name = getattr(adapter, "name", None)
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("adapter name must be a non-empty string")
+    if len(name) > 128 or not all(
+        char.isalnum() or char in "._-" for char in name
+    ):
+        raise ValueError("adapter name contains unsupported characters")
+    version = getattr(adapter, "api_version", ADAPTER_API_VERSION)
+    if type(version) is not int or version != ADAPTER_API_VERSION:
+        raise ValueError(
+            f"adapter {name} uses API version {version!r}; "
+            f"supported version is {ADAPTER_API_VERSION}"
+        )
+    if not callable(getattr(adapter, "supports", None)) or not callable(
+        getattr(adapter, "analyze", None)
+    ):
+        raise TypeError("adapter must implement supports() and analyze()")
 
 
 class AnalyzerRegistry:
@@ -81,15 +105,10 @@ class AnalyzerRegistry:
             self.register(adapter)
 
     def register(self, adapter: AnalysisAdapter) -> None:
-        name = getattr(adapter, "name", "")
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError("adapter name must be a non-empty string")
+        validate_analysis_adapter(adapter)
+        name = adapter.name
         if name in self._adapters:
             raise ValueError(f"adapter already registered: {name}")
-        if not callable(getattr(adapter, "supports", None)) or not callable(
-            getattr(adapter, "analyze", None)
-        ):
-            raise TypeError("adapter must implement supports() and analyze()")
         self._adapters[name] = adapter
 
     def select(self, artifact: ArtifactDescriptor) -> tuple[AnalysisAdapter, ...]:
