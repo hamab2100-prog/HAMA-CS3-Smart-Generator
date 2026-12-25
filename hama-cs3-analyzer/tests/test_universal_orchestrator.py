@@ -205,7 +205,7 @@ class UniversalOrchestratorTests(unittest.TestCase):
             self.assertEqual("protocol.graphql", graphql["adapter"])
             self.assertEqual(2, len(report["operation_contracts"]))
             self.assertTrue(all(item["execution_ready"] is False for item in report["operation_contracts"]))
-            self.assertTrue(any(item["status"] == "INFERRED_CANDIDATE" for item in report["operation_contracts"]))
+            self.assertTrue(all(item["status"] == "UNMAPPED" for item in report["operation_contracts"]))
             self.assertEqual("POST", next(
                 item["method"] for item in report["findings"]
                 if item["path_template"] == "/graphql"
