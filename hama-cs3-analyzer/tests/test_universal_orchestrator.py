@@ -206,6 +206,8 @@ class UniversalOrchestratorTests(unittest.TestCase):
             self.assertEqual(2, len(report["operation_contracts"]))
             self.assertTrue(all(item["execution_ready"] is False for item in report["operation_contracts"]))
             self.assertTrue(all(item["status"] == "UNMAPPED" for item in report["operation_contracts"]))
+            self.assertEqual(2, len(report["backend_plans"]))
+            self.assertTrue(all(item["execution_enabled"] is False for item in report["backend_plans"]))
             self.assertEqual("POST", next(
                 item["method"] for item in report["findings"]
                 if item["path_template"] == "/graphql"
