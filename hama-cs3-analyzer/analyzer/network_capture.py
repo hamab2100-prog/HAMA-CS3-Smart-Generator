@@ -52,7 +52,10 @@ def _safe_path(raw_url: str) -> tuple[str, str] | None:
         if (
             _SEGMENT_SECRET.fullmatch(segment)
             or _NUMERIC_SEGMENT.fullmatch(segment)
-            or not _SAFE_STATIC_SEGMENT.fullmatch(segment)
+            or not (
+                _SAFE_STATIC_SEGMENT.fullmatch(segment)
+                or re.fullmatch(r"v[0-9]{1,2}", segment)
+            )
             or "%" in segment
         ):
             segments.append("{redacted}")
