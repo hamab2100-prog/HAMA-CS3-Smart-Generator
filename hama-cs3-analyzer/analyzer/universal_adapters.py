@@ -192,6 +192,83 @@ class WebSourceAdapter:
         return findings
 
 
+
+
+class ArchiveStringAdapter:
+    """Bounded URL-string discovery for non-APK archives; never upgrades strings to confirmed APIs."""
+
+    name = "archive.endpoint.strings"
+    MAX_ENTRIES = 5_000
+    MAX_ENTRY_BYTES = 2_000_000
+    MAX_TOTAL_BYTES = 50_000_000
+    URL_PATTERN = re.compile(rb"https?://[^\\x00-\\x20\\\"'<>]{1,2048}", re.IGNORECASE)
+
+    SUPPORTED_KINDS = {
+        ArtifactKind.ANDROID_AAB,
+        ArtifactKind.ANDROID_APKS,
+        ArtifactKind.IOS_ARCHIVE,
+        ArtifactKind.JVM_ARCHIVE,
+        ArtifactKind.DESKTOP_PACKAGE,
+    }
+
+    def supports(self, artifact: ArtifactDescriptor) -> bool:
+        return artifact.kind in self.SUPPORTED_KINDS and zipfile.is_zipfile(artifact.path)
+
+    def analyze(self, artifact: ArtifactDescriptor) -> Iterable[CanonicalFinding]:
+        findings = []
+        total = 0
+        try:
+            with zipfile.ZipFile(artifact.path) as archive:
+                for index, info in enumerate(archive.infolist()):
+                    if index >= self.MAX_ENTRIES:
+                        break
+                    if info.is_dir() or info.file_size > self.MAX_ENTRY_BYTES:
+                        continue
+                    if total + info.file_size > self.MAX_TOTAL_BYTES:
+                        break
+                    try:
+                        raw = archive.read(info)
+                    except (OSError, RuntimeError, zipfile.BadZipFile):
+                        continue
+                    total += len(raw)
+                    for match in self.URL_PATTERN.finditer(raw):
+                        value = match.group(0).decode("ascii", errors="ignore").rstrip(".,);]")
+                        try:
+                            parsed = urlsplit(value)
+                        except ValueError:
+                            continue
+                        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                            continue
+                        if parsed.username or parsed.password:
+                            continue
+                        path = parsed.path or "/"
+                        if ".." in path.split("/"):
+                            continue
+                        findings.append(CanonicalFinding(
+                            capability="network.endpoint",
+                            operation="endpoint_string",
+                            protocol="graphql" if "graphql" in path.lower() else parsed.scheme,
+                            method=None,
+                            path_template=path,
+                            evidence=(Evidence(
+                                source="archive-string-scan",
+                                locator=f"{info.filename}:byte-{match.start()}",
+                                confidence=EvidenceConfidence.INFERRED,
+                                excerpt="Endpoint-like string found in archive; raw value omitted.",
+                            ),),
+                            attributes={
+                                "host": parsed.hostname,
+                                "artifact_kind": artifact.kind.value,
+                                "static_only": True,
+                            },
+                        ))
+                        if len(findings) >= 2_000:
+                            return findings
+        except (OSError, zipfile.BadZipFile, RuntimeError):
+            return findings
+        return findings
+
+
 def load_installed_adapters() -> list[object]:
     """Load third-party adapters registered under the hama_cs3.analyzers entry-point group.
 
