@@ -138,6 +138,9 @@ class BlueprintTests(unittest.TestCase):
             self.assertTrue(preflight["contract_valid"])
             self.assertFalse(preflight["integration_ready"])
             self.assertEqual(result["integration_preflight_status"], "BLOCKED")
+            self.assertEqual(result["release_readiness"]["status"], "SAFE_SYNTHETIC_ONLY")
+            self.assertTrue(result["release_readiness"]["synthetic_scaffold_release_allowed"])
+            self.assertFalse(result["release_readiness"]["real_app_integration_allowed"])
             manifest_path = root / "generation_manifest.json"
             self.assertTrue(manifest_path.is_file())
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
