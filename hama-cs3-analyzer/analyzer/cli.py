@@ -12,6 +12,7 @@ from analyzer.cs3_generator import generate_cs3_package
 from analyzer.cs3_preflight import validate_integration_contract
 from analyzer.cs3_manifest import verify_generation_manifest
 from analyzer.universal_orchestrator import UniversalAnalysisOrchestrator, universal_report_to_generator_input
+from analyzer.universal_analysis import AdapterSelectionError
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="HAMA CS3 Smart Generator — Phase C APK Analyzer")
