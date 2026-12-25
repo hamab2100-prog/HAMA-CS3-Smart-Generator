@@ -29,6 +29,8 @@ jobs:
       - name: Install required Python dependencies
         working-directory: hama-cs3-analyzer
         run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Install example third-party analyzer plugin
+        run: python -m pip install --disable-pip-version-check -e examples/hama-cs3-analyzer-plugin-template
       - name: Run existing analyzer tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_analyzer -v
