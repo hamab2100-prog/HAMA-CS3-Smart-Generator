@@ -35,6 +35,9 @@ jobs:
       - name: Run universal adapter architecture tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_universal_analysis -v
+      - name: Run universal artifact orchestration tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_universal_orchestrator -v
       - name: Run synthetic CS3 generator tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_cs3_generator -v
