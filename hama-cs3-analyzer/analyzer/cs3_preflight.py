@@ -36,7 +36,7 @@ def validate_integration_contract(contract: Any) -> dict[str, Any]:
             if value is not None and not isinstance(value, str):
                 errors.append(f"APPLICATION_FIELD_INVALID:{field}")
         digest = application.get("sha256")
-        if digest not in (None, "") and (
+        if isinstance(digest, str) and digest != "" and (
             len(digest) != 64 or any(ch not in "0123456789abcdefABCDEF" for ch in digest)
         ):
             errors.append("APPLICATION_SHA256_INVALID")
@@ -102,7 +102,7 @@ def validate_integration_contract(contract: Any) -> dict[str, Any]:
             errors.append(f"OPERATION_MAPPING_INVALID:{operation}")
             continue
         evidence = mapping.get("evidence_status")
-        if evidence not in _VALID_EVIDENCE:
+        if not isinstance(evidence, str) or evidence not in _VALID_EVIDENCE:
             errors.append(f"OPERATION_EVIDENCE_STATUS_INVALID:{operation}")
         elif evidence != "CONFIRMED":
             blockers.append(f"OPERATION_NOT_CONFIRMED:{operation}")
@@ -117,7 +117,7 @@ def validate_integration_contract(contract: Any) -> dict[str, Any]:
             blockers.append(f"RUNTIME_STRATEGY_MISSING:{strategy}")
         elif not isinstance(value, dict):
             errors.append(f"RUNTIME_STRATEGY_INVALID:{strategy}")
-        elif value.get("evidence_status") not in _VALID_EVIDENCE:
+        elif not isinstance(value.get("evidence_status"), str) or value.get("evidence_status") not in _VALID_EVIDENCE:
             errors.append(f"RUNTIME_STRATEGY_EVIDENCE_STATUS_INVALID:{strategy}")
         elif value.get("evidence_status") != "CONFIRMED":
             blockers.append(f"RUNTIME_STRATEGY_NOT_CONFIRMED:{strategy}")
