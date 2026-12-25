@@ -149,6 +149,9 @@ class UniversalOrchestratorTests(unittest.TestCase):
             self.assertEqual("NETWORK_REQUEST", request["evidence"][0]["kind"])
             self.assertEqual("NETWORK_RESPONSE", response["evidence"][0]["kind"])
             self.assertEqual(200, response["attributes"]["status_code"])
+            self.assertEqual(1, len(report["exchanges"]))
+            self.assertEqual("MATCHED", report["exchanges"][0]["correlation_status"])
+            self.assertFalse(report["exchanges"][0]["runtime_authorized"])
             serialized = json.dumps(report)
             for secret in ("secret-query", "secret-header", "secret-cookie",
                            "secret-body", "secret-response", "secret-set-cookie"):
