@@ -75,11 +75,12 @@ class UniversalAnalysisOrchestrator:
                 path_template=finding.path_template,
                 evidence=evidence,
             ))
-        try:
-            runtime_plans = runtime_registry.plan(runtime_candidates)
-        except RuntimeAdapterSelectionError as ex:
-            runtime_plans = []
-            runtime_blockers.append(str(ex))
+        runtime_plans = []
+        for candidate in runtime_candidates:
+            try:
+                runtime_plans.extend(runtime_registry.plan([candidate]))
+            except RuntimeAdapterSelectionError as ex:
+                runtime_blockers.append(str(ex))
         report: dict[str, Any] = {
             "schema": "hama.cs3.universal-analysis/v1",
             "artifact": {
