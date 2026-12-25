@@ -48,10 +48,15 @@ def _safe_path(raw_url: str) -> tuple[str, str] | None:
     for segment in parsed.path.split("/"):
         if not segment:
             continue
-        if _SEGMENT_SECRET.fullmatch(segment) or _NUMERIC_SEGMENT.fullmatch(segment):
+        if (
+            _SEGMENT_SECRET.fullmatch(segment)
+            or _NUMERIC_SEGMENT.fullmatch(segment)
+            or not _SAFE_STATIC_SEGMENT.fullmatch(segment)
+            or "%" in segment
+        ):
             segments.append("{redacted}")
         else:
-            segments.append(segment[:120])
+            segments.append(segment)
     path = "/" + "/".join(segments)
     return parsed.scheme.lower(), path
 
@@ -73,7 +78,8 @@ class HarCaptureAdapter:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as ex:
             raise ValueError(f"Could not parse HAR file: {ex}") from ex
-        entries = payload.get("log", {}).get("entries") if isinstance(payload, dict) else None
+        log = payload.get("log") if isinstance(payload, dict) else None
+        entries = log.get("entries") if isinstance(log, dict) else None
         if not isinstance(entries, list):
             raise ValueError("HAR file must contain log.entries.")
         if len(entries) > MAX_HAR_ENTRIES:
@@ -90,7 +96,7 @@ class HarCaptureAdapter:
             method = request.get("method")
             if safe is None or not isinstance(method, str):
                 continue
-            method = method.upper()
+            method = method.strip().upper()
             if method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
                 continue
             scheme, path_template = safe
