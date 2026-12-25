@@ -118,13 +118,18 @@ import com.lagradost.cloudstream3.TvType
  * Buildable starter provider. Connect only verified, authorized source APIs here.
  * The reserved .invalid host prevents accidental requests to an invented endpoint.
  */
-class GeneratedProvider : MainAPI() {{
+class GeneratedProvider(
+    private val backend: ProviderBackend? = null
+) : MainAPI() {{
     override var mainUrl = "https://example.invalid/"
     override var name = {_kotlin_string(safe_label)}
     override var lang = "en"
     override val supportedTypes = setOf(TvType.Movie)
     override val hasMainPage = false
-    override suspend fun search(query: String): List<SearchResponse> = emptyList()
+
+    /** Uses only an explicitly injected, evidence-backed backend. */
+    override suspend fun search(query: String): List<SearchResponse> =
+        backend?.search(query)?.let {{ items -> mapProviderItems(items) }} ?: emptyList()
 }}
 """,
         f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderSearchMapper.kt": f"""package {package_name}
