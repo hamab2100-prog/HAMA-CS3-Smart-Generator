@@ -62,6 +62,7 @@ class BlueprintTests(unittest.TestCase):
                 "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
                 "GeneratedProvider/build.gradle.kts",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderRuntime.kt",
+                "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderRuntimeEngine.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedProvider.kt",
                 "cs3_blueprint.json", "provider_contract.json", "integration_preflight.json", "README.md",
@@ -76,6 +77,11 @@ class BlueprintTests(unittest.TestCase):
             provider = provider_path.read_text(encoding="utf-8")
             self.assertIn("@CloudstreamPlugin", plugin)
             self.assertIn("registerMainAPI(GeneratedProvider())", plugin)
+            engine_path = root / required[5]
+            engine = engine_path.read_text(encoding="utf-8")
+            self.assertIn("interface RuntimeTransport", engine) if "interface RuntimeTransport" in engine else self.assertIn("fun interface RuntimeTransport", engine)
+            self.assertIn(\"evidenceStatus == \\\"CONFIRMED\\\"\", engine)
+            self.assertIn("baseUri.host", engine)
             self.assertEqual(result["plugin_scaffold_status"], "BUILDABLE_SCAFFOLD_GENERATED")
             self.assertEqual(result["generation_status"], "BLOCKED")
             self.assertIn("example.invalid", provider)
