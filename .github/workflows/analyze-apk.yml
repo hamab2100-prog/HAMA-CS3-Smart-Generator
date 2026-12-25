@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: Checkout clean analyzer code
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Detect analyzer directory & validate inputs
         id: meta
