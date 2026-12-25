@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from typing import Any
+from analyzer.cs3_report import validate_analysis_report
 
 
 @dataclass(frozen=True)
@@ -38,8 +39,9 @@ _TRACKED = ("LIVE_TV", "CHANNELS", "CATEGORIES", "MOVIES", "SERIES", "EPISODES",
 
 
 def build_blueprint(report: dict[str, Any]) -> Cs3Blueprint:
-    if not isinstance(report, dict):
-        raise TypeError("analysis report must be a JSON object")
+    errors = validate_analysis_report(report)
+    if errors:
+        raise ValueError("Invalid analysis report: " + ", ".join(errors))
     apk = report.get("apk") or {}
     summary = report.get("content_summary") or {}
     playback = report.get("playback_summary") or {}
