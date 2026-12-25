@@ -12,7 +12,7 @@ from typing import Dict, List, Optional
 from analyzer.cache import SmartCache
 from analyzer.content_classifier import classify_signals, summarize_content_domains, summarize_playback
 from analyzer.engines.base import AnalyzerEngine, EngineOutput
-from analyzer.engines.zip_engine import ZipAnalyzerEngine
+from analyzer.engines.zip_engine import ZipAnalyzerEngine, _has_apk_signing_block
 from analyzer.envelope import (
     DEFAULT_CHUNK_SIZE,
     EnvelopeError,
@@ -45,6 +45,8 @@ def _build_synthetic_apk(path: Path, *, with_dex: bool = True, with_media_hints:
             zf.writestr("classes2.dex", b"dex\n035\x00synthetic-test-only-2")
         zf.writestr("lib/arm64-v8a/libnative.so", b"\x7fELFsynthetic")
         zf.writestr("META-INF/TEST.RSA", b"synthetic-sig")
+        zf.writestr("META-INF/TEST.SF", b"synthetic-signature-file")
+        zf.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\\n")
         if with_media_hints:
             zf.writestr("assets/exo_player_config.json", b"{}")
     return path
@@ -108,7 +110,26 @@ class PhaseCAnalyzerTests(unittest.TestCase):
         self.assertEqual(out.metadata_updates["dex_count"], 2)
         self.assertTrue(out.metadata_updates["has_manifest"])
         self.assertTrue(out.metadata_updates["is_signed"])
+        self.assertTrue(out.run.stats["v1_signature_detected"])
+        self.assertFalse(out.run.stats["v2_v3_signing_block_detected"])
         self.assertEqual(out.metadata_updates["native_abis"], ["arm64-v8a"])
+
+    def test_zip_engine_enforces_configured_maximum_size(self) -> None:
+        apk = _build_synthetic_apk(self.tmp / "oversize.apk")
+        engine = ZipAnalyzerEngine(max_file_size_bytes=apk.stat().st_size - 1)
+        out = engine.analyze(apk, self.tmp)
+        self.assertEqual(out.run.status, EngineStatus.FAIL)
+        self.assertIn("exceeds configured limit", out.run.reason or "")
+
+    def test_apk_v2_v3_signing_block_structure_is_detected(self) -> None:
+        import struct
+
+        block_size = 24
+        signing_block = struct.pack("<Q", block_size) + (b"PAIRDATA") + struct.pack("<Q", block_size) + b"APK Sig Block 42"
+        apk = self.tmp / "signed-block.bin"
+        apk.write_bytes(signing_block + b"CENTRAL-DIRECTORY")
+        self.assertTrue(_has_apk_signing_block(apk, len(signing_block)))
+        self.assertFalse(_has_apk_signing_block(apk, len(signing_block) + 1))
 
     def test_zip_engine_rejects_under_22_bytes_and_non_zip(self) -> None:
         too_small = self.tmp / "empty.apk"
@@ -357,6 +378,20 @@ class PhaseCAnalyzerTests(unittest.TestCase):
                     ),
                     max_allowed_size=HARD_POLICY_MAX_DEK_SIZE * 2,
                 )
+
+    def test_playback_coverage_requires_playback_evidence(self) -> None:
+        apk = _build_synthetic_apk(self.tmp / "no-playback.apk", with_dex=False, with_media_hints=False)
+        engines: Dict[str, AnalyzerEngine] = {
+            "ZIP_ANALYZER": ZipAnalyzerEngine(),
+            "AAPT2": _MockEngine("AAPT2", "A_INITIAL_INSPECTION", EngineStatus.UNAVAILABLE),
+            "ANDROGUARD": _MockEngine("ANDROGUARD", "B_STRUCTURAL_ANALYSIS", EngineStatus.UNAVAILABLE),
+            "APKTOOL": _MockEngine("APKTOOL", "B_STRUCTURAL_ANALYSIS", EngineStatus.UNAVAILABLE),
+            "JADX": _MockEngine("JADX", "C_TARGETED_DECOMPILATION", EngineStatus.UNAVAILABLE),
+        }
+        report = AdaptiveApkOrchestrator(engines=engines).analyze(apk)
+        self.assertEqual(report.playback_summary["evidence_count"], 0)
+        self.assertIn("D_PLAYBACK_ANALYSIS", report.coverage.incomplete_stages)
+        self.assertNotIn("D_PLAYBACK_ANALYSIS", report.coverage.completed_stages)
 
     def test_orchestrator_cleans_workdir_on_engine_crash(self) -> None:
         class _CrashingEngine(AnalyzerEngine):
