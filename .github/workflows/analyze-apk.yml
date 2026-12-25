@@ -14,7 +14,7 @@ on:
         type: string
 
 concurrency:
-  group: hama-cs3-analyzer-$JOB_ID
+  group: hama-cs3-analyzer-${{ inputs.job_id }}
   cancel-in-progress: true
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      JOB_ID: $JOB_ID
+      JOB_ID: ${{ inputs.job_id }}
       MAX_SIZE_BYTES: ${{ inputs.max_size_bytes }}
 
     steps:
@@ -45,7 +45,7 @@ jobs:
         id: meta
         shell: bash
         env:
-          JOB_ID: $JOB_ID
+          JOB_ID: ${{ inputs.job_id }}
           MAX_SIZE_BYTES: ${{ inputs.max_size_bytes }}
         run: |
           if [[ -f "hama-cs3-analyzer/requirements.txt" ]]; then
@@ -134,7 +134,7 @@ jobs:
           python -m analyzer.cli probe | tee "$RUNNER_TEMP/hama-$JOB_ID/probe.json"
           python - <<'PY'
           import json, os, pathlib
-          data = json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "hama-$JOB_ID", "probe.json").read_text())
+          data = json.loads(pathlib.Path(os.environ["RUNNER_TEMP"], "hama-" + os.environ["JOB_ID"], "probe.json").read_text())
           assert data.get("ZIP_ANALYZER"), "ZIP_ANALYZER missing"
           assert data.get("AAPT2"), "AAPT2 missing"
           assert data.get("ANDROGUARD") == "4.1.4", f"Unexpected Androguard version: {data.get('ANDROGUARD')}"
