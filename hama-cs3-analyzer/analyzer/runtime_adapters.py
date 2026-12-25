@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from importlib.metadata import entry_points
 from typing import Protocol, Sequence
 
-from analyzer.universal_analysis import Evidence, EvidenceConfidence
+from analyzer.universal_analysis import (
+    Evidence,
+    EvidenceConfidence,
+    EvidenceKind,
+    runtime_confirming_evidence,
+)
 
 
 class RuntimeAdapterSelectionError(ValueError):
@@ -61,8 +66,13 @@ class HttpRuntimeAdapter:
             "path_template": path,
             "evidence_refs": [
                 evidence.locator for evidence in candidate.evidence
-                if evidence.confidence is EvidenceConfidence.CONFIRMED
-                and evidence.source.strip() and evidence.locator.strip()
+                if evidence in runtime_confirming_evidence(
+                    CanonicalFinding(
+                        capability=candidate.capability,
+                        operation="runtime_evidence_check",
+                        evidence=candidate.evidence,
+                    )
+                )
             ],
             "network_requests_performed": 0,
         }
@@ -93,6 +103,10 @@ class RuntimeAdapterRegistry:
                 item for item in candidate.evidence
                 if item.confidence is EvidenceConfidence.CONFIRMED
                 and item.source.strip() and item.locator.strip()
+                and item.kind in {
+                    EvidenceKind.NETWORK_REQUEST,
+                    EvidenceKind.MANUAL_VERIFIED,
+                }
             )
             if not confirmed:
                 raise RuntimeAdapterSelectionError(
