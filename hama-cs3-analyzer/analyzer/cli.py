@@ -10,6 +10,7 @@ from analyzer.orchestrator import AdaptiveApkOrchestrator
 from analyzer.report_renderer import write_html_report, write_json_report
 from analyzer.cs3_generator import generate_cs3_package
 from analyzer.cs3_preflight import validate_integration_contract
+from analyzer.cs3_manifest import verify_generation_manifest
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="HAMA CS3 Smart Generator — Phase C APK Analyzer")
@@ -27,6 +28,8 @@ def main(argv: list[str] | None = None) -> int:
     generate_p.add_argument("--plugin-name", type=str, default=None, help="Optional display name for the generated provider.")
     preflight_p = sub.add_parser("preflight-cs3", help="Validate a provider contract without claiming real-app integration.")
     preflight_p.add_argument("contract", type=Path, help="Path to provider_contract.json.")
+    verify_p = sub.add_parser("verify-cs3", help="Verify generated CS3 files against generation_manifest.json.")
+    verify_p.add_argument("manifest", type=Path, help="Path to generation_manifest.json.")
     args = parser.parse_args(argv)
     if args.command == "probe":
         orch = AdaptiveApkOrchestrator()
@@ -58,6 +61,10 @@ def main(argv: list[str] | None = None) -> int:
             "html_report": str(html_path),
         }, indent=2, ensure_ascii=False))
         return 0
+    if args.command == "verify-cs3":
+        result = verify_generation_manifest(args.manifest)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0 if result["valid"] else 2
     if args.command == "preflight-cs3":
         if not args.contract.is_file():
             print(f"Provider contract not found: {args.contract}", file=sys.stderr)
