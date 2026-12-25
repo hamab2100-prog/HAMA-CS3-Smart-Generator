@@ -1,4 +1,5 @@
 name: Phase C synthetic validation
+# Regression gate includes strict CS3 contract preflight edge cases.
 on:
   push:
     branches: [main]
