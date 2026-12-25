@@ -83,9 +83,10 @@ class BlueprintTests(unittest.TestCase):
             self.assertIn("fun interface RuntimeTransport", engine)
             mapper_path = root / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderSearchMapper.kt"
             mapper = mapper_path.read_text(encoding="utf-8")
-            self.assertIn("newLiveSearchResponse", mapper)
-            self.assertIn("newMovieSearchResponse", mapper)
-            self.assertIn("newTvSeriesSearchResponse", mapper)
+            self.assertIn("LiveSearchResponse(", mapper)
+            self.assertIn("MovieSearchResponse(", mapper)
+            self.assertIn("TvSeriesSearchResponse(", mapper)
+            self.assertIn('@Suppress("DEPRECATION_ERROR")', mapper)
             self.assertIn("ContentKind.EPISODE -> null", mapper)
             self.assertIn('evidenceStatus == "CONFIRMED"', engine)
             self.assertIn("baseUri.host", engine)
