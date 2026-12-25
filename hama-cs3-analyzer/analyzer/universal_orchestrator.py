@@ -5,6 +5,7 @@ from dataclasses import asdict
 from typing import Any
 
 from analyzer.artifact_detection import describe_artifact
+from analyzer.evidence_correlation import correlate_findings
 from analyzer.universal_analysis import (
     AdapterSelectionError,
     AnalyzerRegistry,
@@ -100,6 +101,7 @@ class UniversalAnalysisOrchestrator:
             },
             "adapters": [adapter.name for adapter in selected],
             "findings": [self._finding_dict(item) for item in findings],
+            "exchanges": correlate_findings(findings),
             "runtime_adapters": list(runtime_registry.adapter_names),
             "runtime_plans": runtime_plans,
             "runtime_blockers": runtime_blockers,
