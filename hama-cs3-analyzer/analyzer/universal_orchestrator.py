@@ -22,6 +22,7 @@ from analyzer.runtime_adapters import (
 from analyzer.universal_adapters import (
     ApkStaticAdapter,
     ArchiveStringAdapter,
+    HarCaptureAdapter,
     WebSourceAdapter,
     load_installed_adapters,
 )
