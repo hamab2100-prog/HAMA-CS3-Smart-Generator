@@ -62,6 +62,7 @@ class BlueprintTests(unittest.TestCase):
                 "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
                 "GeneratedProvider/build.gradle.kts",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderRuntime.kt",
+                "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderSearchMapper.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderRuntimeEngine.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedProvider.kt",
@@ -80,6 +81,12 @@ class BlueprintTests(unittest.TestCase):
             self.assertIn("@CloudstreamPlugin", plugin)
             self.assertIn("registerMainAPI(GeneratedProvider())", plugin)
             self.assertIn("fun interface RuntimeTransport", engine)
+            mapper_path = root / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderSearchMapper.kt"
+            mapper = mapper_path.read_text(encoding="utf-8")
+            self.assertIn("newLiveSearchResponse", mapper)
+            self.assertIn("newMovieSearchResponse", mapper)
+            self.assertIn("newTvSeriesSearchResponse", mapper)
+            self.assertIn("ContentKind.EPISODE -> null", mapper)
             self.assertIn('evidenceStatus == "CONFIRMED"', engine)
             self.assertIn("baseUri.host", engine)
             self.assertIn("isSafeRelativePath(operation.path)", engine)
