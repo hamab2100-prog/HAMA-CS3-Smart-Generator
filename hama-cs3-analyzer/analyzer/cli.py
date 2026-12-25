@@ -28,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     universal_p.add_argument("artifact", type=Path, help="APK, AAB, APKS, IPA, JVM archive, web bundle, source tree, or desktop package.")
     universal_p.add_argument("--out-dir", type=Path, default=Path("./out_universal"), help="Universal analysis output directory.")
     generate_p = sub.add_parser("generate-cs3", help="Generate a buildable Cloudstream CS3 plugin scaffold and evidence blueprint.")
-    generate_p.add_argument("report", type=Path, help="Path to analysis_report.json produced by the analyze command.")
+    generate_p.add_argument("report", type=Path, help="Path to analysis_report.json or universal_analysis.json.")
     generate_p.add_argument("--out-dir", type=Path, default=Path("./out_cs3"), help="Generated plugin project output directory.")
     generate_p.add_argument("--plugin-name", type=str, default=None, help="Optional display name for the generated provider.")
     preflight_p = sub.add_parser("preflight-cs3", help="Validate a provider contract without claiming real-app integration.")
@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         try:
             report = UniversalAnalysisOrchestrator().analyze(args.artifact)
-        except (OSError, ValueError, AdapterSelectionError, RuntimeError) as ex:
+        except Exception as ex:
             print(f"Universal analysis could not proceed: {ex}", file=sys.stderr)
             return 3 if isinstance(ex, AdapterSelectionError) else 2
         args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         try:
             report = json.loads(args.report.read_text(encoding="utf-8"))
-            if report.get("schema") == "hama.cs3.universal-analysis/v1":
+            if isinstance(report, dict) and report.get("schema") == "hama.cs3.universal-analysis/v1":
                 report = universal_report_to_generator_input(report)
             result = generate_cs3_package(report, args.out_dir, plugin_name=args.plugin_name)
         except (OSError, json.JSONDecodeError, TypeError, ValueError) as ex:
