@@ -64,3 +64,17 @@ The generator preserves confirmed/inferred/unknown evidence separately. It does 
 
 ## Evidence status
 The blueprint may remain \`BLOCKED\` while the Kotlin/Gradle scaffold is generated successfully. These are separate statuses: \`plugin_scaffold_status\` reports scaffold creation, while \`generation_status\` reports unresolved app-specific evidence.
+
+### Generated artifact integrity
+
+The generator writes all output files atomically and creates `generation_manifest.json` containing each generated relative path, byte size, and SHA-256 digest. This detects missing, modified, or path-escaping artifacts before packaging or transfer.
+
+Verify the generated project:
+
+```bash
+python -m analyzer.cli verify-cs3 ./out_cs3/generation_manifest.json
+```
+
+Exit code `0` means every declared artifact matched its recorded size and SHA-256 digest. Exit code `2` means the manifest or one or more files are invalid. The manifest does not prove runtime integration; it proves only the integrity of the generated scaffold files.
+
+The generator validates nested report fields before writing output. Invalid report structures are rejected with stable error identifiers instead of being coerced into fabricated evidence.
