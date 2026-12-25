@@ -78,6 +78,7 @@ class WebSourceAdapter:
     MAX_FILES = 500
     MAX_FILE_BYTES = 1_000_000
     MAX_TOTAL_BYTES = 20_000_000
+    MAX_FINDINGS = 2_000
     SOURCE_SUFFIXES = {
         ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte",
         ".html", ".json", ".py", ".java", ".kt", ".swift", ".cs", ".go", ".rs",
@@ -141,6 +142,8 @@ class WebSourceAdapter:
             source = raw.decode("utf-8", errors="replace")
             lines = source.splitlines()
             for match in self.REQUEST_PATTERN.finditer(source):
+                if len(findings) >= self.MAX_FINDINGS:
+                    return findings
                 raw_url = match.group("url").strip()
                 if not raw_url or raw_url.startswith(("data:", "javascript:")):
                     continue
