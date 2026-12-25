@@ -177,7 +177,7 @@ class WebSourceAdapter:
                         source="web-source-static",
                         locator=f"{relative_path}:{line_number}",
                         confidence=EvidenceConfidence.INFERRED,
-                        excerpt=lines[line_number - 1][:240] if line_number <= len(lines) else None,
+                        excerpt="Static request call detected; source text omitted.",
                     ),),
                     attributes={
                         "client": client,
