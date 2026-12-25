@@ -8,6 +8,7 @@ from analyzer.artifact_detection import describe_artifact
 from analyzer.evidence_correlation import correlate_findings
 from analyzer.protocol_adapters import ProtocolAdapterRegistry
 from analyzer.operation_contracts import synthesize_operation_contracts
+from analyzer.backend_plans import build_backend_plans
 from analyzer.universal_analysis import (
     AdapterSelectionError,
     AnalyzerRegistry,
@@ -68,6 +69,7 @@ class UniversalAnalysisOrchestrator:
         protocol_registry = ProtocolAdapterRegistry()
         protocol_analysis = [protocol_registry.normalize(item) for item in findings]
         operation_contracts = synthesize_operation_contracts(findings, protocol_analysis)
+        backend_registry, backend_plans = build_backend_plans(operation_contracts)
         runtime_registry = default_runtime_registry()
         runtime_candidates = []
         runtime_blockers = []
@@ -110,6 +112,8 @@ class UniversalAnalysisOrchestrator:
             "protocol_analysis": protocol_analysis,
             "protocol_adapters": list(protocol_registry.adapter_names),
             "operation_contracts": operation_contracts,
+            "backend_adapters": list(backend_registry.adapter_names),
+            "backend_plans": backend_plans,
             "runtime_adapters": list(runtime_registry.adapter_names),
             "runtime_plans": runtime_plans,
             "runtime_blockers": runtime_blockers,
