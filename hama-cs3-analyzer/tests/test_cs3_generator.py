@@ -71,9 +71,9 @@ class BlueprintTests(unittest.TestCase):
             for relative in required:
                 self.assertTrue((root / relative).is_file(), relative)
             runtime_path = root / required[4]
-            engine_path = root / required[5]
-            plugin_path = root / required[6]
-            provider_path = root / required[7]
+            engine_path = root / required[6]
+            plugin_path = root / required[7]
+            provider_path = root / required[8]
             runtime = runtime_path.read_text(encoding="utf-8")
             engine = engine_path.read_text(encoding="utf-8")
             plugin = plugin_path.read_text(encoding="utf-8")
