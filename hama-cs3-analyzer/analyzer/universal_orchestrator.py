@@ -24,6 +24,8 @@ _CAPABILITY_DOMAIN_MAP = {
     "search": "SEARCH",
     "details": "DETAILS",
     "playback": "PLAYBACK",
+    "movie": "MOVIES",
+    "live": "LIVE_TV",
 }
 
 
@@ -102,9 +104,12 @@ def universal_report_to_generator_input(report: dict[str, Any]) -> dict[str, Any
     legacy_findings = []
     playback_count = 0
     for item in report.get("findings", []):
-        capability = str(item.get("capability", "")).lower().replace(".", "_")
+        capability = str(item.get("capability", "")).lower()
         operation = str(item.get("operation", "")).lower()
-        domain = _CAPABILITY_DOMAIN_MAP.get(capability, _CAPABILITY_DOMAIN_MAP.get(operation))
+        capability_leaf = capability.rsplit(".", 1)[-1].replace("-", "_")
+        domain = _CAPABILITY_DOMAIN_MAP.get(
+            capability_leaf, _CAPABILITY_DOMAIN_MAP.get(operation)
+        )
         confidence_values = {
             str(e.get("confidence", "UNKNOWN")).upper()
             for e in item.get("evidence", [])
@@ -116,12 +121,13 @@ def universal_report_to_generator_input(report: dict[str, Any]) -> dict[str, Any
         )
         if domain in summaries:
             summary = summaries[domain]
-            summary["confirmed_count" if confidence == "CONFIRMED" else
-                    "inferred_count" if confidence == "INFERRED" else "confirmed_count"] += 1
-            if confidence == "UNKNOWN":
-                summary["status"] = "UNKNOWN"
-            elif confidence == "CONFIRMED" or summary["status"] == "UNKNOWN":
-                summary["status"] = confidence
+            if confidence == "CONFIRMED":
+                summary["confirmed_count"] += 1
+                summary["status"] = "CONFIRMED"
+            elif confidence == "INFERRED":
+                summary["inferred_count"] += 1
+                if summary["status"] == "UNKNOWN":
+                    summary["status"] = "INFERRED"
             summary["sample_symbols"].append(str(item.get("operation", ""))[:120])
         if domain == "PLAYBACK" and confidence == "CONFIRMED":
             playback_count += 1
@@ -132,8 +138,19 @@ def universal_report_to_generator_input(report: dict[str, Any]) -> dict[str, Any
             "detail": str(attrs.get("detail", "")),
             "confidence": confidence,
             "engine": str(attrs.get("engine", "UNIVERSAL_ADAPTER")),
-            "evidence": [],
-            "metadata": {},
+            "evidence": [
+                {
+                    "file_path": str(evidence.get("source", "")),
+                    "symbol": str(evidence.get("locator", "")),
+                    "snippet_redacted": evidence.get("excerpt"),
+                }
+                for evidence in item.get("evidence", [])
+            ],
+            "metadata": {
+                "protocol": item.get("protocol"),
+                "method": item.get("method"),
+                "path_template": item.get("path_template"),
+            },
         })
 
     artifact = report.get("artifact") or {}
