@@ -212,6 +212,22 @@ class ProviderRuntimeEngine(
     init {{
         require(baseUri.scheme == "https" && !baseUri.host.isNullOrBlank())
         require(baseUri.userInfo == null && baseUri.query == null && baseUri.fragment == null)
+        require(!baseUri.isOpaque && baseUri.port in -1..65535)
+    }}
+
+    private fun isSafeRelativePath(path: String): Boolean {{
+        if (!path.startsWith("/") || path.startsWith("//")) return false
+        if (path.contains('\\\\') || path.any {{ it.code < 32 }}) return false
+        val lowered = path.lowercase(java.util.Locale.ROOT)
+        if (listOf("%2e", "%2f", "%5c").any {{ lowered.contains(it) }}) return false
+        return try {{
+            val parsed = URI(path)
+            parsed.scheme == null && parsed.rawAuthority == null &&
+                parsed.rawQuery == null && parsed.rawFragment == null &&
+                parsed.path.split("/").none {{ it == ".." }}
+        }} catch (_: Exception) {{
+            false
+        }}
     }}
 
     suspend fun execute(
@@ -228,17 +244,17 @@ class ProviderRuntimeEngine(
         require(operation.evidenceRefs.isNotEmpty()) {{
             "Runtime operation has no evidence references: " + operationName
         }}
-        require(operation.method.uppercase() in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
-        require(operation.path.startsWith("/") && !operation.path.startsWith("//"))
-        require(operation.path.split("/").none {{ it == ".." }})
+        val method = operation.method.uppercase(java.util.Locale.ROOT)
+        require(method in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
+        require(isSafeRelativePath(operation.path))
 
         val resolved = baseUri.resolve(operation.path)
-        require(resolved.scheme == "https" && resolved.host == baseUri.host)
-        require(resolved.userInfo == null && resolved.fragment == null)
+        require(resolved.scheme == "https" && resolved.host.equals(baseUri.host, ignoreCase = true))
+        require(resolved.userInfo == null && resolved.query == null && resolved.fragment == null)
 
         return transport.execute(
             RuntimeRequest(
-                method = operation.method.uppercase(),
+                method = method,
                 url = resolved.toASCIIString(),
                 query = query.toMap(),
                 body = body
