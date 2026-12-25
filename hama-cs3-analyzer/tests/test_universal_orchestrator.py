@@ -6,6 +6,7 @@ from pathlib import Path
 
 from analyzer.artifact_detection import describe_artifact
 from analyzer.cs3_report import validate_analysis_report
+from analyzer.cs3_generator import generate_cs3_package
 from analyzer.universal_analysis import (
     ArtifactKind,
     CanonicalFinding,
@@ -89,6 +90,14 @@ class UniversalOrchestratorTests(unittest.TestCase):
             self.assertEqual([], validate_analysis_report(generator_input))
             self.assertEqual("CONFIRMED", generator_input["content_summary"]["SEARCH"]["status"])
             self.assertEqual(1, generator_input["content_summary"]["SEARCH"]["confirmed_count"])
+            generated = Path(directory) / "generated-cs3"
+            result = generate_cs3_package(
+                universal_report_to_generator_input(report), generated
+            )
+            self.assertTrue((generated / "provider_contract.json").is_file())
+            contract = json.loads((generated / "provider_contract.json").read_text(encoding="utf-8"))
+            self.assertIsNone(contract["api_operations"]["search"])
+            self.assertEqual("BLOCKED", result["generation_status"])
 
     def test_unsupported_artifact_is_not_misreported_as_analyzed(self):
         with tempfile.TemporaryDirectory() as directory:
