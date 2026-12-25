@@ -1,6 +1,8 @@
 name: Phase C - Isolated Adaptive APK Analyzer
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       job_id:
