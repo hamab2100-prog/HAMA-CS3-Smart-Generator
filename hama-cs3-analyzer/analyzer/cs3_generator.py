@@ -456,10 +456,12 @@ class ProviderRuntimeEngine(
         "This creates a Cloudstream provider module package.", "",
         "provider_contract.json preserves evidence and lists the app-specific mappings still required.", "",
         "Runtime limitations:",
-        "- Search intentionally returns no results until verified source API mapping is implemented.",
+        "- Search, home, categories, details, episodes, playback, and subtitle hooks are wired to the typed backend boundary.",
+        "- The generated plugin registers no backend by default; content methods remain inert until an evidence-backed backend is injected.",
+        "- Playback response headers and per-subtitle headers are forwarded from the backend without inventing values.",
         "- example.invalid is a reserved placeholder, not the analyzed app server.",
         "- No endpoints, credentials, sessions, stream URLs, or content are invented.",
-        "- Provider integration remains unimplemented until request/response behavior is verified against the real app.",
+        "- Authentication and session lifecycle must be implemented by a backend using confirmed app-specific evidence.",
         "- A successful Gradle build proves compilation/package generation only, not working playback.", "",
         "Evidence blockers:"
     ]
