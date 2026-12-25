@@ -47,5 +47,8 @@ gradle --no-daemon :GeneratedProvider:assembleRelease
 
 This produces a buildable starter plugin package. The provider deliberately uses \`https://example.invalid/\` and returns no search results until verified API endpoints, request models, authentication/session behavior, and playback mapping are implemented from authorized evidence. A successful Gradle build proves compilation and packaging only; it does not prove that content loads or streams play.
 
+### What is deliberately not fabricated
+The generator preserves confirmed/inferred/unknown evidence separately. It does not infer executable endpoints from class names, invent authentication or session behavior, or guess content/playback URLs. The generated `provider_contract.json` is the handoff contract for app-specific integration. Its operation mappings remain null until verified. The final acceptance gate is an end-to-end test against the real authorized app and the generated Cloudstream provider; synthetic CI is limited to analyzer, contract, source-generation, and build checks.
+
 ## Evidence status
 The blueprint may remain \`BLOCKED\` while the Kotlin/Gradle scaffold is generated successfully. These are separate statuses: \`plugin_scaffold_status\` reports scaffold creation, while \`generation_status\` reports unresolved app-specific evidence.
