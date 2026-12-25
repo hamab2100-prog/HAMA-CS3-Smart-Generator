@@ -191,9 +191,9 @@ data class RuntimeRequest(
 data class RuntimeResponse(val statusCode: Int, val body: String)
 
 /** No network implementation is bundled: callers must explicitly inject an approved transport. */
-fun interface RuntimeTransport {
+fun interface RuntimeTransport {{
     suspend fun execute(request: RuntimeRequest): RuntimeResponse
-}
+}}
 
 data class RuntimeOperation(
     val method: String,
@@ -206,31 +206,31 @@ class ProviderRuntimeEngine(
     private val baseUrl: String,
     private val operations: Map<String, RuntimeOperation>,
     private val transport: RuntimeTransport
-) {
+) {{
     private val baseUri: URI = URI(baseUrl)
 
-    init {
+    init {{
         require(baseUri.scheme == "https" && !baseUri.host.isNullOrBlank())
         require(baseUri.userInfo == null && baseUri.query == null && baseUri.fragment == null)
-    }
+    }}
 
     suspend fun execute(
         operationName: String,
         query: Map<String, String> = emptyMap(),
         body: String? = null
-    ): RuntimeResponse {
+    ): RuntimeResponse {{
         val operation = operations[operationName]
             ?: throw IllegalStateException("Runtime operation is not configured: " + operationName)
 
-        require(operation.evidenceStatus == "CONFIRMED") {
+        require(operation.evidenceStatus == "CONFIRMED") {{
             "Runtime operation lacks confirmed evidence: " + operationName
-        }
-        require(operation.evidenceRefs.isNotEmpty()) {
+        }}
+        require(operation.evidenceRefs.isNotEmpty()) {{
             "Runtime operation has no evidence references: " + operationName
-        }
+        }}
         require(operation.method.uppercase() in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
         require(operation.path.startsWith("/") && !operation.path.startsWith("//"))
-        require(operation.path.split("/").none { it == ".." })
+        require(operation.path.split("/").none {{ it == ".." }})
 
         val resolved = baseUri.resolve(operation.path)
         require(resolved.scheme == "https" && resolved.host == baseUri.host)
@@ -244,27 +244,27 @@ class ProviderRuntimeEngine(
                 body = body
             )
         )
-    }
+    }}
 
-    companion object {
+    companion object {{
         /** Parses only explicit runtime config; it never infers endpoints from analysis symbols. */
-        fun fromJson(config: JSONObject, transport: RuntimeTransport): ProviderRuntimeEngine {
+        fun fromJson(config: JSONObject, transport: RuntimeTransport): ProviderRuntimeEngine {{
             require(config.optInt("schema_version", -1) == 1)
             val baseUrl = config.optString("base_url", "")
             val source = config.optJSONObject("operations")
                 ?: throw IllegalArgumentException("Runtime operations object is missing")
             val parsed = mutableMapOf<String, RuntimeOperation>()
             val names = listOf("search", "home", "categories", "details", "episodes", "playback")
-            for (name in names) {
+            for (name in names) {{
                 val item = source.optJSONObject(name) ?: continue
                 val refsJson = item.optJSONArray("evidence_refs")
                 val refs = mutableListOf<String>()
-                if (refsJson != null) {
-                    for (index in 0 until refsJson.length()) {
+                if (refsJson != null) {{
+                    for (index in 0 until refsJson.length()) {{
                         val ref = refsJson.optString(index, "")
                         if (ref.isNotBlank()) refs.add(ref)
-                    }
-                }
+                    }}
+                }}
                 val request = item.optJSONObject("request")
                     ?: throw IllegalArgumentException("Request mapping is missing: " + name)
                 parsed[name] = RuntimeOperation(
@@ -273,11 +273,11 @@ class ProviderRuntimeEngine(
                     evidenceStatus = item.optString("evidence_status", "UNKNOWN"),
                     evidenceRefs = refs
                 )
-            }
+            }}
             return ProviderRuntimeEngine(baseUrl, parsed, transport)
-        }
-    }
-}
+        }}
+    }}
+}}
 """
     for relative_path, content in generated.items():
         destination = target / relative_path
