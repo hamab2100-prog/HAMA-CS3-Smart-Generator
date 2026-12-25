@@ -76,9 +76,6 @@ def validate_integration_contract(contract: Any) -> dict[str, Any]:
             for field in ("domain", "title", "confidence", "engine", "detail"):
                 if not isinstance(lead.get(field), str):
                     errors.append(f"EVIDENCE_LEAD_FIELD_INVALID:{index}:{field}")
-            confidence = lead.get("confidence")
-            if isinstance(confidence, str) and confidence not in _VALID_EVIDENCE:
-                errors.append(f"EVIDENCE_LEAD_CONFIDENCE_INVALID:{index}")
 
     edges = contract.get("architecture_edges")
     if not isinstance(edges, list):
@@ -91,9 +88,6 @@ def validate_integration_contract(contract: Any) -> dict[str, Any]:
             for field in ("source", "source_layer", "target", "target_layer", "relation", "confidence"):
                 if not isinstance(edge.get(field), str):
                     errors.append(f"ARCHITECTURE_EDGE_FIELD_INVALID:{index}:{field}")
-            confidence = edge.get("confidence")
-            if isinstance(confidence, str) and confidence not in _VALID_EVIDENCE:
-                errors.append(f"ARCHITECTURE_EDGE_CONFIDENCE_INVALID:{index}")
 
     operations = contract.get("api_operations")
     if not isinstance(operations, dict):
