@@ -29,6 +29,7 @@ _SEGMENT_SECRET = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f-]{27,}$|^[^/@]+@[^/@]+$)"
 )
 _NUMERIC_SEGMENT = re.compile(r"^\d{3,}$")
+_SAFE_STATIC_SEGMENT = re.compile(r"^[a-z][a-z_-]{0,39}$")
 
 
 def _safe_path(raw_url: str) -> tuple[str, str] | None:
