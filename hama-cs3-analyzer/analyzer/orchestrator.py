@@ -145,6 +145,7 @@ class AdaptiveApkOrchestrator:
             merged_meta.update(zip_out.metadata_updates)
             raw_signals.extend(zip_out.raw_signals)
             incomplete_items.extend(zip_out.incomplete_notes)
+            warnings.append("APK signature detection checks signing structures only; cryptographic certificate/signature verification is not performed.")
 
             apk_sha256 = str(merged_meta.get("sha256", ""))
             can_continue = zip_out.run.status == EngineStatus.PASS
