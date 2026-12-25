@@ -52,6 +52,9 @@ jobs:
       - name: Run adaptive operation contract tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_operation_contracts -v
+      - name: Run multi-shape backend plan tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_backend_plans -v
       - name: Run synthetic CS3 generator tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_cs3_generator -v
