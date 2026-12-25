@@ -1,0 +1,61 @@
+"""CLI entry point for the Phase C Comprehensive Adaptive APK Analyzer."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from analyzer.cache import SmartCache
+from analyzer.orchestrator import AdaptiveApkOrchestrator
+from analyzer.report_renderer import write_html_report, write_json_report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="HAMA CS3 Smart Generator — Phase C APK Analyzer")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("probe", help="Inspect which analysis engines are available in this environment.")
+
+    analyze_p = sub.add_parser("analyze", help="Run adaptive static analysis on a local APK file.")
+    analyze_p.add_argument("apk", type=Path, help="Path to decrypted APK file (never executed).")
+    analyze_p.add_argument("--out-dir", type=Path, default=Path("./out_report"), help="Report output dir.")
+    analyze_p.add_argument("--cache-dir", type=Path, default=None, help="Optional Smart Cache directory.")
+    analyze_p.add_argument("--job-id", type=str, default=None, help="Optional UUIDv4 job identifier.")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "probe":
+        orch = AdaptiveApkOrchestrator()
+        print(json.dumps(orch.probe_engines(), indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "analyze":
+        cache = SmartCache(args.cache_dir) if args.cache_dir else None
+        orch = AdaptiveApkOrchestrator(cache=cache)
+        report = orch.analyze(args.apk, job_id=args.job_id)
+        json_path = args.out_dir / "analysis_report.json"
+        html_path = args.out_dir / "analysis_report.html"
+        write_json_report(report, json_path)
+        write_html_report(report, html_path)
+        print(
+            json.dumps(
+                {
+                    "job_id": report.job_id,
+                    "coverage_pct": report.coverage.coverage_pct,
+                    "engines": {r.engine: r.status.value for r in report.engine_runs},
+                    "json_report": str(json_path),
+                    "html_report": str(html_path),
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+        )
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

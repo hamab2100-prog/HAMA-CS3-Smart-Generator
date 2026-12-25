@@ -1,0 +1,160 @@
+"""Cross-engine content & playback domain classifier with strict evidence provenance."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Tuple
+
+from analyzer.models import Confidence, ContentDomain, EvidenceRef, Finding
+from analyzer.redactor import redact_text
+
+_DOMAIN_RULES: List[Tuple[ContentDomain, re.Pattern[str]]] = [
+    (ContentDomain.LIVE_TV, re.compile(r"\b(livetv|live_tv|livechannel|iptv|broadcast|livestream)\b|LiveChannel", re.I)),
+    (ContentDomain.CHANNELS, re.compile(r"\b(channel|channels|station|tv_channel)\b", re.I)),
+    (ContentDomain.CATEGORIES, re.compile(r"\b(category|categories|genre|genres|section|group)\b", re.I)),
+    (ContentDomain.MOVIES, re.compile(r"\b(movie|movies|film|films|vod)\b", re.I)),
+    (ContentDomain.SERIES, re.compile(r"\b(series|tvseries|show|shows|drama|season)\b", re.I)),
+    (ContentDomain.EPISODES, re.compile(r"\b(episode|episodes|ep_list)\b", re.I)),
+    (ContentDomain.SEARCH, re.compile(r"\b(search|query|filter|lookup)\b", re.I)),
+    (ContentDomain.DETAILS, re.compile(r"\b(detail|details|synopsis|overview|metadata)\b", re.I)),
+    (ContentDomain.API_CLIENT, re.compile(r"\b(retrofit|apiservice|httpclient|okhttp|ktor|@GET|@POST|@Query|volley)\b", re.I)),
+    (ContentDomain.NETWORK_REPO, re.compile(r"\b(repository|repo|datasource|remote)\b", re.I)),
+    (ContentDomain.DATA_MODEL, re.compile(r"\b(model|dto|entity|response|schema|gson|moshi|serialization)\b", re.I)),
+    (ContentDomain.LOCAL_DATABASE, re.compile(r"\b(roomdatabase|dao|sqlite|realm|database)\b", re.I)),
+    (
+        ContentDomain.PLAYBACK,
+        re.compile(
+            r"\b(exoplayer|media3|hlsmediasource|dashmediasource|progressivemediasource|"
+            r"player|m3u8|mpd|dash|hls|mpegurl|vlc|ffmpeg)\b",
+            re.I,
+        ),
+    ),
+]
+
+
+_CAMEL_RE = re.compile(r"([a-z0-9])([A-Z])")
+
+
+def _normalize_for_match(text: str) -> str:
+    spaced = _CAMEL_RE.sub(r"\1 \2", text)
+    return re.sub(r"[._/\\:-]+", " ", spaced)
+
+
+def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
+    kind = str(signal.get("kind", ""))
+    if kind == "manifest":
+        return [ContentDomain.MANIFEST]
+    if kind == "native":
+        return [ContentDomain.NATIVE]
+    raw_haystack = f"{signal.get('symbol', '')} {signal.get('file', '')} {signal.get('text', '')}"
+    haystack = _normalize_for_match(raw_haystack)
+    matched = [domain for domain, pat in _DOMAIN_RULES if pat.search(raw_haystack) or pat.search(haystack)]
+    if kind == "media_hint" and ContentDomain.PLAYBACK not in matched:
+        matched.append(ContentDomain.PLAYBACK)
+    if kind == "asset_json" and ContentDomain.API_CLIENT not in matched and ContentDomain.DATA_MODEL not in matched:
+        matched.append(ContentDomain.DATA_MODEL)
+    return matched
+
+
+def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
+    """Convert raw engine signals into deduplicated, redacted, evidence-backed Findings."""
+    seen: set[tuple[str, str, str]] = set()
+    findings: List[Finding] = []
+
+    for sig in raw_signals:
+        domains = _classify_signal(sig)
+        if not domains:
+            continue
+        engine = str(sig.get("engine", "UNKNOWN"))
+        raw_conf = str(sig.get("confidence", "INFERRED")).upper()
+        conf = Confidence(raw_conf) if raw_conf in Confidence.__members__ else Confidence.INFERRED
+        file_path = redact_text(str(sig.get("file", "")))
+        symbol = redact_text(str(sig.get("symbol", ""))) or None
+        text = redact_text(str(sig.get("text", "")))
+
+        for domain in domains:
+            dedupe_key = (domain.value, file_path, symbol or "")
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            findings.append(
+                Finding(
+                    domain=domain,
+                    title=f"{domain.value}: {symbol or file_path}",
+                    detail=text,
+                    confidence=conf,
+                    engine=engine,
+                    evidence=[EvidenceRef(file_path=file_path, symbol=symbol, snippet_redacted=text[:220])],
+                )
+            )
+    return findings
+
+
+def summarize_content_domains(findings: List[Finding]) -> Dict[str, Dict[str, Any]]:
+    """Produce per-domain status distinguishing CONFIRMED vs INFERRED vs NOT_FOUND."""
+    tracked = [
+        ContentDomain.LIVE_TV,
+        ContentDomain.CHANNELS,
+        ContentDomain.CATEGORIES,
+        ContentDomain.MOVIES,
+        ContentDomain.SERIES,
+        ContentDomain.EPISODES,
+        ContentDomain.SEARCH,
+        ContentDomain.DETAILS,
+    ]
+    summary: Dict[str, Dict[str, Any]] = {}
+    for domain in tracked:
+        matched = [f for f in findings if f.domain == domain]
+        confirmed = [f for f in matched if f.confidence == Confidence.CONFIRMED]
+        inferred = [f for f in matched if f.confidence == Confidence.INFERRED]
+        if confirmed:
+            status = "CONFIRMED"
+        elif inferred:
+            status = "INFERRED"
+        else:
+            status = "UNKNOWN"
+        summary[domain.value] = {
+            "status": status,
+            "confirmed_count": len(confirmed),
+            "inferred_count": len(inferred),
+            "note": (
+                "Static code/manifest evidence found; runtime API/stream availability is NOT proven."
+                if matched
+                else "No static evidence discovered by the executed engines."
+            ),
+            "sample_symbols": [f.evidence[0].symbol or f.evidence[0].file_path for f in matched[:5] if f.evidence],
+        }
+    return summary
+
+
+def summarize_playback(findings: List[Finding], libraries: List[str]) -> Dict[str, Any]:
+    playback_findings = [f for f in findings if f.domain == ContentDomain.PLAYBACK]
+    formats: set[str] = set()
+    players: set[str] = set()
+
+    for lib in libraries:
+        if lib in ("ExoPlayer2", "AndroidX Media3"):
+            players.add(lib)
+
+    for f in playback_findings:
+        blob = f"{f.title} {f.detail}".lower()
+        if "m3u8" in blob or "hls" in blob or "mpegurl" in blob:
+            formats.add("HLS_M3U8")
+        if "mpd" in blob or "dash" in blob:
+            formats.add("DASH_MPD")
+        if "exoplayer" in blob:
+            players.add("ExoPlayer2")
+        if "media3" in blob:
+            players.add("AndroidX Media3")
+        if "vlc" in blob:
+            players.add("VLC")
+        if "ffmpeg" in blob:
+            players.add("FFmpeg")
+
+    return {
+        "players_detected": sorted(players),
+        "formats_referenced": sorted(formats),
+        "evidence_count": len(playback_findings),
+        "headers_policy": "Custom headers/DRM/SSL Pinning bypasses are NOT extracted or assumed authorized.",
+        "stream_validity_note": "Format or player references do NOT prove any stream URL is live or authorized.",
+    }
