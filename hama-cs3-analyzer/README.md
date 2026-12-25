@@ -47,6 +47,18 @@ gradle --no-daemon :GeneratedProvider:assembleRelease
 
 This produces a buildable starter plugin package. The provider deliberately uses \`https://example.invalid/\` and returns no search results until verified API endpoints, request models, authentication/session behavior, and playback mapping are implemented from authorized evidence. A successful Gradle build proves compilation and packaging only; it does not prove that content loads or streams play.
 
+### Integration preflight (no real APK required)
+
+Every generated project also includes `integration_preflight.json`. It validates the handoff contract's structure and reports missing app-specific mappings without inventing them.
+
+Run the preflight manually:
+
+```bash
+python -m analyzer.cli preflight-cs3 ./out_cs3/provider_contract.json
+```
+
+Exit codes: `0` means the contract has confirmed integration mappings and is ready for real-app acceptance; `3` means the contract is structurally valid but still blocked on verified app-specific evidence; `2` means invalid input or contract structure. A blocked preflight is expected for synthetic fixtures and is not presented as a working provider.
+
 ### What is deliberately not fabricated
 The generator preserves confirmed/inferred/unknown evidence separately. It does not infer executable endpoints from class names, invent authentication or session behavior, or guess content/playback URLs. The generated `provider_contract.json` is the handoff contract for app-specific integration. Its operation mappings remain null until verified. The final acceptance gate is an end-to-end test against the real authorized app and the generated Cloudstream provider; synthetic CI is limited to analyzer, contract, source-generation, and build checks.
 
