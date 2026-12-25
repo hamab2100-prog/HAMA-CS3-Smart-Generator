@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from typing import Any
 from analyzer.cs3_blueprint import build_blueprint
+from analyzer.cs3_contract import build_integration_contract
 
 def _slug(value: str) -> str:
     value = re.sub(r"[^A-Za-z0-9]+", "", value)
@@ -110,7 +111,9 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
     target = Path(output_dir)
     target.mkdir(parents=True, exist_ok=True)
     payload = build_blueprint(report).to_dict()
+    contract = build_integration_contract(report)
     (target / "cs3_blueprint.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (target / "provider_contract.json").write_text(json.dumps(contract, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     label = (plugin_name or payload.get("app_label") or payload.get("package_name") or "Generated CS3 Provider").strip()
     generated = _plugin_files(label, _slug(label))
     for relative_path, content in generated.items():
@@ -124,10 +127,12 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
         "Requires JDK 17, Android SDK, and Gradle 8.9.",
         "Build command: gradle --no-daemon :GeneratedProvider:assembleRelease", "",
         "This creates a Cloudstream provider module package.", "",
+        "provider_contract.json preserves evidence and lists the app-specific mappings still required.", "",
         "Runtime limitations:",
         "- Search intentionally returns no results until verified source API mapping is implemented.",
         "- example.invalid is a reserved placeholder, not the analyzed app server.",
         "- No endpoints, credentials, sessions, stream URLs, or content are invented.",
+        "- Provider integration remains unimplemented until request/response behavior is verified against the real app.",
         "- A successful Gradle build proves compilation/package generation only, not working playback.", "",
         "Evidence blockers:"
     ]
@@ -141,6 +146,7 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
         "plugin_project_path": str(target),
         "blueprint_path": str(target / "cs3_blueprint.json"),
         "readme_path": str(target / "README.md"),
-        "generated_files": sorted(generated.keys()),
+        "generated_files": sorted(generated.keys()) + ["cs3_blueprint.json", "provider_contract.json", "README.md"],
+        "integration_status": contract["integration_status"],
         "blockers": payload["blockers"],
     }
