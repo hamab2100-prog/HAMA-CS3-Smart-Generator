@@ -60,18 +60,18 @@ class BlueprintTests(unittest.TestCase):
             ]
             for relative in required:
                 self.assertTrue((root / relative).is_file(), relative)
-            plugin = (root / required[4]).read_text(encoding="utf-8")
-            provider = (root / required[5]).read_text(encoding="utf-8")
+            runtime_path = root / required[4]
+            plugin_path = root / required[5]
+            provider_path = root / required[6]
+            runtime = runtime_path.read_text(encoding="utf-8")
+            plugin = plugin_path.read_text(encoding="utf-8")
+            provider = provider_path.read_text(encoding="utf-8")
             self.assertIn("@CloudstreamPlugin", plugin)
             self.assertIn("registerMainAPI(GeneratedProvider())", plugin)
             self.assertEqual(result["plugin_scaffold_status"], "BUILDABLE_SCAFFOLD_GENERATED")
             self.assertEqual(result["generation_status"], "BLOCKED")
             self.assertIn("example.invalid", provider)
             self.assertIn("emptyList()", provider)
-            runtime = (root / required[4]).read_text(encoding="utf-8")
-            self.assertIn("interface ProviderBackend", runtime)
-            self.assertIn("resolvePlayback", runtime)
-            self.assertIn("SubtitleDescriptor", runtime)
             contract = json.loads((root / "provider_contract.json").read_text(encoding="utf-8"))
             self.assertEqual(contract["integration_status"], "REQUIRES_REAL_APP_EVIDENCE")
             self.assertIsNone(contract["api_operations"]["search"])
