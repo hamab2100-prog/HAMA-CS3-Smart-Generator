@@ -45,7 +45,7 @@ class BlueprintTests(unittest.TestCase):
                 "GeneratedProvider/build.gradle.kts",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedProvider.kt",
-                "cs3_blueprint.json", "README.md",
+                "cs3_blueprint.json", "provider_contract.json", "README.md",
             ]
             for relative in required:
                 self.assertTrue((root / relative).is_file(), relative)
@@ -57,6 +57,10 @@ class BlueprintTests(unittest.TestCase):
             self.assertEqual(result["generation_status"], "BLOCKED")
             self.assertIn("example.invalid", provider)
             self.assertIn("emptyList()", provider)
+            contract = json.loads((root / "provider_contract.json").read_text(encoding="utf-8"))
+            self.assertEqual(contract["integration_status"], "REQUIRES_REAL_APP_EVIDENCE")
+            self.assertIsNone(contract["api_operations"]["search"])
+            self.assertIn("required_real_app_validation", contract)
 
     def test_generator_sanitizes_plugin_package_name(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -72,6 +76,7 @@ class BlueprintTests(unittest.TestCase):
             report_path.write_text(json.dumps(empty_report()), encoding="utf-8")
             self.assertEqual(cli_main(["generate-cs3", str(report_path), "--out-dir", str(output_dir)]), 0)
             self.assertTrue((output_dir / "GeneratedProvider/build.gradle.kts").is_file())
+            self.assertTrue((output_dir / "provider_contract.json").is_file())
             self.assertTrue((output_dir / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt").is_file())
 
     def test_invalid_report_type_rejected(self):
