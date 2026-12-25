@@ -6,7 +6,7 @@ from analyzer.runtime_adapters import (
     RuntimeAdapterSelectionError,
     RuntimeOperationCandidate,
 )
-from analyzer.universal_analysis import Evidence, EvidenceConfidence
+from analyzer.universal_analysis import Evidence, EvidenceConfidence, EvidenceKind
 
 
 class CustomProtocolAdapter:
@@ -27,7 +27,7 @@ class RuntimeAdapterTests(unittest.TestCase):
             "method": "POST",
             "path_template": "/graphql",
             "evidence": (
-                Evidence("captured-fixture", "request-01", EvidenceConfidence.CONFIRMED),
+                Evidence("captured-fixture", "request-01", EvidenceConfidence.CONFIRMED, kind=EvidenceKind.NETWORK_REQUEST),
             ),
         }
         values.update(changes)
@@ -42,10 +42,22 @@ class RuntimeAdapterTests(unittest.TestCase):
 
     def test_inferred_evidence_cannot_create_runtime_plan(self):
         candidate = self.candidate(evidence=(
-            Evidence("decompiler", "symbol-02", EvidenceConfidence.INFERRED),
+            Evidence("decompiler", "symbol-02", EvidenceConfidence.INFERRED, kind=EvidenceKind.STATIC_BINARY),
         ))
         with self.assertRaisesRegex(RuntimeAdapterSelectionError, "lacks confirmed evidence"):
             RuntimeAdapterRegistry([HttpRuntimeAdapter()]).plan([candidate])
+
+    def test_confirmed_static_evidence_cannot_create_runtime_plan(self):
+        candidate = self.candidate(evidence=(
+            Evidence("decompiler", "method-03", EvidenceConfidence.CONFIRMED,
+                     kind=EvidenceKind.STATIC_BINARY),
+        ))
+        with self.assertRaisesRegex(RuntimeAdapterSelectionError, "lacks confirmed evidence"):
+            RuntimeAdapterRegistry([HttpRuntimeAdapter()]).plan([candidate])
+
+    def test_direct_request_capture_can_create_runtime_plan(self):
+        plan = RuntimeAdapterRegistry([HttpRuntimeAdapter()]).plan([self.candidate()])
+        self.assertEqual(["request-01"], plan[0]["evidence_refs"])
 
     def test_unknown_protocol_requires_an_extension_adapter(self):
         with self.assertRaisesRegex(RuntimeAdapterSelectionError, "No runtime adapter"):
