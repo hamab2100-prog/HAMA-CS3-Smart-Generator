@@ -7,6 +7,7 @@ from typing import Any
 from analyzer.artifact_detection import describe_artifact
 from analyzer.evidence_correlation import correlate_findings
 from analyzer.protocol_adapters import ProtocolAdapterRegistry
+from analyzer.operation_contracts import synthesize_operation_contracts
 from analyzer.universal_analysis import (
     AdapterSelectionError,
     AnalyzerRegistry,
@@ -66,6 +67,7 @@ class UniversalAnalysisOrchestrator:
         findings = self.registry.analyze(artifact)
         protocol_registry = ProtocolAdapterRegistry()
         protocol_analysis = [protocol_registry.normalize(item) for item in findings]
+        operation_contracts = synthesize_operation_contracts(findings, protocol_analysis)
         runtime_registry = default_runtime_registry()
         runtime_candidates = []
         runtime_blockers = []
@@ -107,6 +109,7 @@ class UniversalAnalysisOrchestrator:
             "exchanges": correlate_findings(findings),
             "protocol_analysis": protocol_analysis,
             "protocol_adapters": list(protocol_registry.adapter_names),
+            "operation_contracts": operation_contracts,
             "runtime_adapters": list(runtime_registry.adapter_names),
             "runtime_plans": runtime_plans,
             "runtime_blockers": runtime_blockers,
