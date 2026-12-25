@@ -49,6 +49,9 @@ jobs:
       - name: Run protocol adapter tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_protocol_adapters -v
+      - name: Run adaptive operation contract tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_operation_contracts -v
       - name: Run synthetic CS3 generator tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_cs3_generator -v
