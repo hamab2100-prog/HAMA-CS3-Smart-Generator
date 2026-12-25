@@ -78,3 +78,24 @@ python -m analyzer.cli verify-cs3 ./out_cs3/generation_manifest.json
 Exit code `0` means every declared artifact matched its recorded size and SHA-256 digest. Exit code `2` means the manifest or one or more files are invalid. The manifest does not prove runtime integration; it proves only the integrity of the generated scaffold files.
 
 The generator validates nested report fields before writing output. Invalid report structures are rejected with stable error identifiers instead of being coerced into fabricated evidence.
+
+
+## Universal artifact analysis and adapter extensions
+
+The universal entry point separates artifact classification from the technology-specific analyzer:
+
+```bash
+python -m analyzer.cli analyze-artifact ./input/application.apk --out-dir ./out_universal
+python -m analyzer.cli analyze-artifact ./input/web-project --out-dir ./out_universal
+python -m analyzer.cli generate-cs3 ./out_universal/universal_analysis.json --out-dir ./out_cs3
+```
+
+The classifier recognizes common Android APK/AAB/APKS, iOS IPA, JVM JAR/WAR/EAR, web bundles/source trees, and desktop package types. Recognition is not equivalent to analysis support: the built-in deep static adapter currently handles APK only. Other artifact kinds require a matching adapter and otherwise return an explicit unsupported-adapter result.
+
+Third-party analyzers can register through the Python entry-point group `hama_cs3.analyzers`. Each adapter exposes a unique `name`, `supports(artifact)`, and `analyze(artifact)`; it returns only `CanonicalFinding` records with evidence provenance. Multiple adapters may inspect one artifact. New adapters do not require changes to the universal orchestrator or generator.
+
+The canonical finding schema carries capability, operation, protocol, method, path template, evidence confidence, and adapter attributes. The generator handoff preserves these as evidence leads and deliberately leaves executable API/authentication/session/playback mappings unset. An adapter must not label a route or behavior CONFIRMED without a traceable source locator.
+
+The universal report is `universal_analysis.json`. For APK analysis it also embeds the legacy detailed report, preserving compatibility with the existing CS3 blueprint. For other adapter-supported artifacts, the universal handoff creates a conservative CS3 scaffold with unknown application identity and explicit blockers.
+
+**Support boundary:** this is an extensible multi-artifact architecture, not a claim that every platform or protected application can already be deeply analyzed. Encrypted, DRM-protected, obfuscated, unavailable, or unsupported artifacts may yield partial findings or no adapter match. Static inspection never executes the target application and never proves that a generated provider can authenticate, load content, or play media.
