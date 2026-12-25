@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 from analyzer.models import AnalysisReport
-from analyzer.redactor import redact_object
+from analyzer.redactor import redact_object, redact_text
 
 
 def write_json_report(report: AnalysisReport, output_path: Path) -> None:
@@ -21,25 +21,25 @@ def render_html_report(report: AnalysisReport) -> str:
     apk = report.apk
 
     engine_rows = "\n".join(
-        f"<tr><td>{esc(r.engine)}</td><td>{esc(r.version or '—')}</td>"
+        f"<tr><td>{esc(r.engine)}</td><td>{esc(redact_text(r.version or '—'))}</td>"
         f"<td class='st-{esc(r.status.value.lower())}'>{esc(r.status.value)}</td>"
-        f"<td>{r.elapsed_ms} ms</td><td>{esc(r.fallback_used or '—')}</td>"
-        f"<td>{esc(r.reason or '—')}</td></tr>"
+        f"<td>{r.elapsed_ms} ms</td><td>{esc(redact_text(r.fallback_used or '—'))}</td>"
+        f"<td>{esc(redact_text(r.reason or '—'))}</td></tr>"
         for r in report.engine_runs
     )
 
     content_rows = "\n".join(
         f"<tr><td>{esc(dom)}</td><td>{esc(info['status'])}</td>"
         f"<td>{info['confirmed_count']}</td><td>{info['inferred_count']}</td>"
-        f"<td>{esc(', '.join(info['sample_symbols']) or '—')}</td></tr>"
+        f"<td>{esc(redact_text(', '.join(info['sample_symbols']) or '—'))}</td></tr>"
         for dom, info in report.content_summary.items()
     )
 
-    incomplete_html = "".join(f"<li>{esc(item)}</li>" for item in report.incomplete_items) or "<li>—</li>"
+    incomplete_html = "".join(f"<li>{esc(redact_text(item))}</li>" for item in report.incomplete_items) or "<li>—</li>"
     findings_rows = "\n".join(
         f"<tr><td>{esc(f.domain.value)}</td><td>{esc(f.confidence.value)}</td>"
-        f"<td>{esc(f.engine)}</td><td>{esc(f.title)}</td>"
-        f"<td>{esc(f.evidence[0].file_path if f.evidence else '—')}</td></tr>"
+        f"<td>{esc(f.engine)}</td><td>{esc(redact_text(f.title))}</td>"
+        f"<td>{esc(redact_text(f.evidence[0].file_path if f.evidence else '—'))}</td></tr>"
         for f in report.findings[:200]
     )
 
@@ -94,9 +94,9 @@ def render_html_report(report: AnalysisReport) -> str:
     </div>
     <div class="card">
       <h2>تحليل المشغّل (Playback)</h2>
-      <p>المشغّلات المكتشفة: {esc(', '.join(report.playback_summary.get('players_detected', [])) or 'لم يُكتشف')}</p>
-      <p>الصيغ المشار إليها: {esc(', '.join(report.playback_summary.get('formats_referenced', [])) or 'لم تُكتشف')}</p>
-      <p class="muted">{esc(report.playback_summary.get('stream_validity_note', ''))}</p>
+      <p>المشغّلات المكتشفة: {esc(redact_text(', '.join(report.playback_summary.get('players_detected', [])) or 'لم يُكتشف'))}</p>
+      <p>الصيغ المشار إليها: {esc(redact_text(', '.join(report.playback_summary.get('formats_referenced', [])) or 'لم تُكتشف'))}</p>
+      <p class="muted">{esc(redact_text(report.playback_summary.get('stream_validity_note', '')))}</p>
     </div>
     <div class="card">
       <h2>الأدلة والاكتشافات (أول 200 عنصر)</h2>
