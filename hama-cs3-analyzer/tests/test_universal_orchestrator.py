@@ -147,6 +147,10 @@ class UniversalOrchestratorTests(unittest.TestCase):
             report = UniversalAnalysisOrchestrator().analyze(root)
             self.assertIn("web.source.static", report["adapters"])
             self.assertEqual(2, len(report["findings"]))
+            self.assertEqual("POST", next(
+                item["method"] for item in report["findings"]
+                if item["path_template"] == "/graphql"
+            ))
             self.assertTrue(all(
                 finding["evidence"][0]["confidence"] == "INFERRED"
                 for finding in report["findings"]
@@ -188,6 +192,30 @@ class UniversalOrchestratorTests(unittest.TestCase):
             self.assertTrue(any(
                 "lacks a confirmed network-request capture" in item
                 for item in report["runtime_blockers"]
+            ))
+
+    def test_web_adapter_detects_auth_and_session_references_without_copying_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "web"
+            (root / "src").mkdir(parents=True)
+            (root / "package.json").write_text('{"name":"auth-fixture"}', encoding="utf-8")
+            (root / "src" / "auth.js").write_text(
+                'const authorization = "Bearer sensitive-value";\\n'
+                'const sessionToken = "another-sensitive-value";\\n',
+                encoding="utf-8",
+            )
+            report = UniversalAnalysisOrchestrator().analyze(root)
+            auth = [item for item in report["findings"] if item["capability"] == "auth.flow"]
+            session = [item for item in report["findings"] if item["capability"] == "session.flow"]
+            self.assertEqual(1, len(auth))
+            self.assertEqual(1, len(session))
+            serialized = json.dumps(report)
+            self.assertNotIn("sensitive-value", serialized)
+            self.assertNotIn("another-sensitive-value", serialized)
+            self.assertTrue(all(
+                item["evidence"][0]["kind"] == "STATIC_SOURCE"
+                and item["evidence"][0]["confidence"] == "INFERRED"
+                for item in auth + session
             ))
 
     def test_builtin_archive_adapter_extracts_inferred_endpoint_strings(self):
