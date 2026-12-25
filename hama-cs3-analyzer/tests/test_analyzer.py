@@ -46,7 +46,7 @@ def _build_synthetic_apk(path: Path, *, with_dex: bool = True, with_media_hints:
         zf.writestr("lib/arm64-v8a/libnative.so", b"\x7fELFsynthetic")
         zf.writestr("META-INF/TEST.RSA", b"synthetic-sig")
         zf.writestr("META-INF/TEST.SF", b"synthetic-signature-file")
-        zf.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\\n")
+        zf.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\n")
         if with_media_hints:
             zf.writestr("assets/exo_player_config.json", b"{}")
     return path
