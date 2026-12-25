@@ -7,6 +7,7 @@ from analyzer.cs3_blueprint import build_blueprint
 from analyzer.cs3_contract import build_integration_contract
 from analyzer.cs3_generator import generate_cs3_package
 from analyzer.cs3_preflight import validate_integration_contract
+from analyzer.cs3_report import validate_analysis_report
 from analyzer.cli import main as cli_main
 
 def empty_report():
@@ -112,8 +113,33 @@ class BlueprintTests(unittest.TestCase):
         self.assertIn("UNSUPPORTED_SCHEMA_VERSION", result["errors"])
 
     def test_invalid_report_type_rejected(self):
-        with self.assertRaises(TypeError):
+        with self.assertRaises(ValueError):
             build_blueprint([])
+
+    def test_report_validator_rejects_malformed_nested_values(self):
+        report = empty_report()
+        report["content_summary"]["MOVIES"]["confirmed_count"] = True
+        report["content_summary"]["SERIES"]["sample_symbols"] = "not-an-array"
+        report["playback_summary"]["evidence_count"] = -1
+        report["findings"] = [None]
+        errors = validate_analysis_report(report)
+        self.assertIn("CONTENT_COUNT_INVALID:MOVIES:confirmed_count", errors)
+        self.assertIn("CONTENT_SYMBOLS_INVALID:SERIES", errors)
+        self.assertIn("PLAYBACK_EVIDENCE_COUNT_INVALID", errors)
+        self.assertIn("FINDINGS_ENTRY_MUST_BE_OBJECT", errors)
+
+    def test_generator_rejects_malformed_report_before_writing_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            malformed = empty_report()
+            malformed["playback_summary"] = []
+            with self.assertRaises(ValueError):
+                generate_cs3_package(malformed, tmp)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_generator_rejects_overlong_plugin_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                generate_cs3_package(empty_report(), tmp, plugin_name="x" * 121)
 
 if __name__ == "__main__":
     unittest.main()
