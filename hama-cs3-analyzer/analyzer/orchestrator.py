@@ -23,6 +23,7 @@ from analyzer.engines.apktool_engine import ApktoolEngine
 from analyzer.engines.base import AnalyzerEngine, EngineOutput
 from analyzer.engines.jadx_engine import JadxEngine
 from analyzer.engines.zip_engine import ZipAnalyzerEngine
+from analyzer.envelope import DEFAULT_MAX_PLAINTEXT_SIZE, HARD_POLICY_MAX_DEK_SIZE, MIN_ZIP_EOCD_BYTES
 from analyzer.models import (
     AnalysisReport,
     ApkMetadata,
@@ -58,11 +59,17 @@ class AdaptiveApkOrchestrator:
         cache: Optional[SmartCache] = None,
         engines: Optional[Dict[str, AnalyzerEngine]] = None,
         max_workers: int = 3,
+        max_file_size_bytes: int = DEFAULT_MAX_PLAINTEXT_SIZE,
     ) -> None:
+        if isinstance(max_file_size_bytes, bool) or not isinstance(max_file_size_bytes, int):
+            raise ValueError("max_file_size_bytes must be an integer.")
+        if not (MIN_ZIP_EOCD_BYTES <= max_file_size_bytes <= HARD_POLICY_MAX_DEK_SIZE):
+            raise ValueError("max_file_size_bytes must be within 22 bytes..1 GiB.")
         self.cache = cache
         self.max_workers = max(1, min(max_workers, 4))
+        self.max_file_size_bytes = max_file_size_bytes
         self.engines: Dict[str, AnalyzerEngine] = engines or {
-            "ZIP_ANALYZER": ZipAnalyzerEngine(),
+            "ZIP_ANALYZER": ZipAnalyzerEngine(max_file_size_bytes=max_file_size_bytes),
             "AAPT2": Aapt2Engine(),
             "ANDROGUARD": AndroguardEngine(),
             "APKTOOL": ApktoolEngine(),
@@ -128,6 +135,7 @@ class AdaptiveApkOrchestrator:
         incomplete_items: List[str] = []
         warnings: List[str] = []
         discovered_packages: set[str] = set()
+        discovered_classes: set[str] = set()
         merged_meta: Dict[str, Any] = {"sha256": "", "size_bytes": 0}
 
         try:
@@ -190,6 +198,7 @@ class AdaptiveApkOrchestrator:
                         raw_signals.extend(out.raw_signals)
                         incomplete_items.extend(out.incomplete_notes)
                         discovered_packages.update(out.discovered_packages)
+                        discovered_classes.update(out.discovered_classes)
                         for k, v in out.metadata_updates.items():
                             if v and (k not in merged_meta or not merged_meta[k]):
                                 merged_meta[k] = v
@@ -221,17 +230,19 @@ class AdaptiveApkOrchestrator:
                     )
                     warnings.append("No DEX bytecode found in archive; resource-only or split APK suspected.")
                 else:
-                    target_pkgs = sorted(p for p in discovered_packages if p)
+                    # Androguard provides exact app classes; JADX can decompile only these classes.
+                    target_classes = sorted(c for c in discovered_classes if c)[:120]
                     jadx_out = self._run_with_cache(
                         self.engines["JADX"],
                         apk_path,
                         apk_sha256,
                         work_dir,
-                        target_packages=target_pkgs or None,
+                        target_packages=target_classes or None,
                     )
                     engine_runs.append(jadx_out.run)
                     raw_signals.extend(jadx_out.raw_signals)
                     incomplete_items.extend(jadx_out.incomplete_notes)
+                    discovered_classes.update(jadx_out.discovered_classes)
 
             # --- Stage 5 & 6: Classification, Relationship Mapping & Coverage ---
             findings = classify_signals(raw_signals)
@@ -269,7 +280,7 @@ class AdaptiveApkOrchestrator:
             else:
                 incomplete_stages.append("C_TARGETED_DECOMPILATION")
 
-            if playback_summary["evidence_count"] > 0 or b_pass or c_pass:
+            if playback_summary["evidence_count"] > 0:
                 completed_stages.append("D_PLAYBACK_ANALYSIS")
             else:
                 incomplete_stages.append("D_PLAYBACK_ANALYSIS")
