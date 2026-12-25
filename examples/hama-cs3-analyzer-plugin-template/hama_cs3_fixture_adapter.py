@@ -8,6 +8,7 @@ from analyzer.universal_analysis import (
     CanonicalFinding,
     Evidence,
     EvidenceConfidence,
+    EvidenceKind,
 )
 
 
@@ -32,6 +33,7 @@ class FixtureSourceAdapter:
                         locator="synthetic-fixture",
                         confidence=EvidenceConfidence.INFERRED,
                         excerpt="Synthetic plugin fixture; no source contents copied.",
+                        kind=EvidenceKind.STATIC_SOURCE,
                     ),
                 ),
                 attributes={"static_only": True},
