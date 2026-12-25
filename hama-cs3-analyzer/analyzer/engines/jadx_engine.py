@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -46,9 +47,31 @@ class JadxEngine(AnalyzerEngine):
 
         version = self.detect_version()
         out_dir = work_dir / "jadx_out"
-        cmd = [binary, "-d", str(out_dir), "--no-res", "--threads-count", "2", str(apk_path)]
+        class_targets = [c for c in (target_packages or []) if c and "." in c][:60]
+        started = time.monotonic()
+        rc = 0
+        out_parts: List[str] = []
+        err_parts: List[str] = []
+        elapsed_ms = 0
         try:
-            rc, out, err, elapsed_ms = run_bounded(cmd, timeout_seconds=timeout_seconds)
+            if class_targets:
+                # JADX 1.5.x supports one exact class per invocation; avoid whole-app decompilation.
+                for class_name in class_targets:
+                    remaining = timeout_seconds - int(time.monotonic() - started)
+                    if remaining <= 0:
+                        raise TimeoutError("JADX targeted class budget exhausted.")
+                    cmd = [binary, "--single-class", class_name, "-d", str(out_dir), "--no-res", "--threads-count", "2", str(apk_path)]
+                    one_rc, one_out, one_err, one_elapsed = run_bounded(cmd, timeout_seconds=min(30, remaining))
+                    rc = max(rc, one_rc)
+                    out_parts.append(one_out or "")
+                    err_parts.append(one_err or "")
+                    elapsed_ms += one_elapsed
+            else:
+                # No class metadata was available: retain a clearly marked broad fallback.
+                cmd = [binary, "-d", str(out_dir), "--no-res", "--threads-count", "2", str(apk_path)]
+                rc, out, err, elapsed_ms = run_bounded(cmd, timeout_seconds=timeout_seconds)
+                out_parts.append(out or "")
+                err_parts.append(err or "")
         except Exception as ex:
             return EngineOutput(
                 run=EngineRun(
@@ -79,11 +102,12 @@ class JadxEngine(AnalyzerEngine):
         raw_signals: List[Dict[str, object]] = []
         discovered_classes: List[str] = []
         scanned_files = 0
-        pkg_prefixes = [p.replace(".", "/") for p in (target_packages or []) if p]
+        target_class_paths = {name.replace(".", "/") for name in class_targets}
 
         for java_file in sources_root.rglob("*.java"):
             rel = java_file.relative_to(sources_root).as_posix()
-            if pkg_prefixes and not any(rel.startswith(pfx) for pfx in pkg_prefixes):
+            rel_class = rel.removesuffix(".java")
+            if target_class_paths and not any(rel_class == target or rel_class.startswith(target + "$") for target in target_class_paths):
                 continue
             scanned_files += 1
             if scanned_files > 1500:
@@ -113,6 +137,8 @@ class JadxEngine(AnalyzerEngine):
         notes: List[str] = []
         if rc != 0:
             notes.append("JADX finished with partial warnings/errors; inspect individual class coverage.")
+        if not class_targets:
+            notes.append("No exact class targets were discovered by structural analysis; JADX used a broad fallback pass.")
 
         return EngineOutput(
             run=EngineRun(
@@ -125,7 +151,9 @@ class JadxEngine(AnalyzerEngine):
                     "scanned_java_files": scanned_files,
                     "matched_classes": len(discovered_classes),
                     "partial_warnings": rc != 0,
-                    "targeted_packages": pkg_prefixes,
+                    "targeted_classes": class_targets,
+                    "targeted_class_count": len(class_targets),
+                    "broad_fallback_used": not bool(class_targets),
                 },
             ),
             raw_signals=raw_signals,
