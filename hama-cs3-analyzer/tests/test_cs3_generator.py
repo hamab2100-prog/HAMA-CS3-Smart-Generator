@@ -53,6 +53,7 @@ class BlueprintTests(unittest.TestCase):
             required = [
                 "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
                 "GeneratedProvider/build.gradle.kts",
+                "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderRuntime.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedProvider.kt",
                 "cs3_blueprint.json", "provider_contract.json", "README.md",
@@ -67,6 +68,10 @@ class BlueprintTests(unittest.TestCase):
             self.assertEqual(result["generation_status"], "BLOCKED")
             self.assertIn("example.invalid", provider)
             self.assertIn("emptyList()", provider)
+            runtime = (root / required[4]).read_text(encoding="utf-8")
+            self.assertIn("interface ProviderBackend", runtime)
+            self.assertIn("resolvePlayback", runtime)
+            self.assertIn("SubtitleDescriptor", runtime)
             contract = json.loads((root / "provider_contract.json").read_text(encoding="utf-8"))
             self.assertEqual(contract["integration_status"], "REQUIRES_REAL_APP_EVIDENCE")
             self.assertIsNone(contract["api_operations"]["search"])
