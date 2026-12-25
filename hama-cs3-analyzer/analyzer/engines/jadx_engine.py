@@ -85,6 +85,8 @@ class JadxEngine(AnalyzerEngine):
             )
 
         # JADX can exit non-zero on partial decompilation errors while still producing useful sources.
+        out = "\n".join(out_parts)
+        err = "\n".join(err_parts)
         sources_root = out_dir / "sources"
         if not sources_root.is_dir():
             return EngineOutput(
