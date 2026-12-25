@@ -110,3 +110,6 @@ Generated runtime contracts expose `ProviderSessionStore`, `ProviderAuthenticato
 
 
 Built-in analyzer coverage currently includes the existing Android APK static analyzer and a bounded web/source-tree scanner for common source extensions. The web scanner reports request call sites as **INFERRED** static observations, omits source-line excerpts to avoid copying secrets, and never treats them as proven live API mappings. AAB/APKS, IPA, JVM, and desktop formats are classified where recognized but require a separately installed analyzer adapter for deeper analysis. This is deliberate: classification is not evidence of semantic support.
+
+
+A second bounded archive adapter scans recognized ZIP-based JVM, iOS, Android split/bundle, and desktop containers for endpoint-like HTTP(S) strings. These are recorded as **INFERRED** only, with raw URL values and source excerpts omitted; they do not authorize runtime calls. Non-ZIP desktop installers and protected/encrypted archives remain unsupported unless a dedicated analyzer is installed.
