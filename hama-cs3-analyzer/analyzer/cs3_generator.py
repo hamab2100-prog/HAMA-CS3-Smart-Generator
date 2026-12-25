@@ -10,6 +10,7 @@ from typing import Any
 from analyzer.cs3_blueprint import build_blueprint
 from analyzer.cs3_contract import build_integration_contract
 from analyzer.cs3_preflight import validate_integration_contract
+from analyzer.release_gate import evaluate_release_gate
 
 def _slug(value: str) -> str:
     value = re.sub(r"[^A-Za-z0-9]+", "", value)
@@ -517,6 +518,7 @@ class ProviderRuntimeEngine(
         "files": manifest_entries,
     }
     _write_text_atomic(target / "generation_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+    release_readiness = evaluate_release_gate(report, target / "generation_manifest.json", contract)
     return {
         "generation_status": payload["generation_status"],
         "plugin_scaffold_status": "BUILDABLE_SCAFFOLD_GENERATED",
@@ -530,5 +532,6 @@ class ProviderRuntimeEngine(
         "integration_status": contract["integration_status"],
         "integration_preflight_status": preflight["status"],
         "integration_preflight_blockers": preflight["blockers"],
+        "release_readiness": release_readiness,
         "blockers": payload["blockers"],
     }
