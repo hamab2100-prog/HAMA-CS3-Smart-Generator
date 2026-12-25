@@ -57,8 +57,8 @@ def build_blueprint(report: dict[str, Any]) -> Cs3Blueprint:
     blockers = []
     if not apk.get("package_name"):
         blockers.append("APP_IDENTITY_MISSING")
-    if not any(d.domain == "API_CLIENT" for d in []):  # API details are not represented in content_summary.
-        blockers.append("API_RUNTIME_MAPPING_REQUIRED")
+    # The current report schema does not expose verified endpoint/request mappings.
+    blockers.append("API_RUNTIME_MAPPING_REQUIRED")
     if not playback.get("evidence_count"):
         blockers.append("PLAYBACK_EVIDENCE_MISSING")
     if not any(d.status == "CONFIRMED" for d in domains):
