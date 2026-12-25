@@ -13,6 +13,7 @@ from analyzer.universal_analysis import (
     CanonicalFinding,
     Evidence,
     EvidenceConfidence,
+    EvidenceKind,
 )
 from analyzer.universal_orchestrator import (
     UniversalAnalysisOrchestrator,
@@ -37,7 +38,7 @@ class WebFixtureAdapter:
                 path_template="/graphql",
                 evidence=(
                     Evidence("fixture-adapter", "src/api.js:SearchQuery",
-                             EvidenceConfidence.CONFIRMED),
+                             EvidenceConfidence.CONFIRMED, kind=EvidenceKind.NETWORK_REQUEST),
                 ),
                 attributes={"title": "Search operation"},
             )
