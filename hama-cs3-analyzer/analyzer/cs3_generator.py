@@ -111,12 +111,22 @@ class GeneratedPlugin : Plugin() {{
 }}
 """,
         f"GeneratedProvider/src/main/kotlin/{package_path}/GeneratedProvider.kt": f"""package {package_name}
+import com.lagradost.cloudstream3.HomePageResponse
+import com.lagradost.cloudstream3.LoadResponse
 import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageData
+import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.newEpisode
+import com.lagradost.cloudstream3.newHomePageResponse
+import com.lagradost.cloudstream3.newLiveStreamLoadResponse
+import com.lagradost.cloudstream3.newMovieLoadResponse
+import com.lagradost.cloudstream3.newSubtitleFile
+import com.lagradost.cloudstream3.newTvSeriesLoadResponse
+import com.lagradost.cloudstream3.utils.newExtractorLink
 /**
- * Buildable starter provider. Connect only verified, authorized source APIs here.
- * The reserved .invalid host prevents accidental requests to an invented endpoint.
+ * Cloudstream lifecycle bridge. It remains inert until an evidence-backed backend is injected.
  */
 class GeneratedProvider(
     private val backend: ProviderBackend? = null
@@ -124,12 +134,98 @@ class GeneratedProvider(
     override var mainUrl = "https://example.invalid/"
     override var name = {_kotlin_string(safe_label)}
     override var lang = "en"
-    override val supportedTypes = setOf(TvType.Movie)
-    override val hasMainPage = false
+    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries, TvType.Live)
+    override val hasMainPage = backend != null
+    override val mainPage = listOf(
+        MainPageData("Home", "home", false),
+        MainPageData("Categories", "categories", false)
+    )
 
-    /** Uses only an explicitly injected, evidence-backed backend. */
     override suspend fun search(query: String): List<SearchResponse> =
         backend?.search(query)?.let {{ items -> mapProviderItems(items) }} ?: emptyList()
+
+    override suspend fun getMainPage(
+        page: Int,
+        request: MainPageRequest
+    ): HomePageResponse? {{
+        val activeBackend = backend ?: return null
+        val items = if (request.data == "categories") {{
+            activeBackend.categories()
+        }} else {{
+            activeBackend.home()
+        }}
+        return newHomePageResponse(request, mapProviderItems(items))
+    }}
+
+    override suspend fun load(url: String): LoadResponse? {{
+        val activeBackend = backend ?: return null
+        val item = activeBackend.details(url) ?: return null
+        val itemUrl = item.url ?: item.id
+        return when (item.kind) {{
+            ContentKind.MOVIE -> newMovieLoadResponse(
+                name = item.title,
+                url = itemUrl,
+                type = TvType.Movie,
+                dataUrl = item.id
+            ) {{
+                posterUrl = item.posterUrl
+                plot = item.description
+                year = item.year
+                tags = item.tags
+            }}
+            ContentKind.LIVE -> newLiveStreamLoadResponse(
+                name = item.title,
+                url = itemUrl,
+                dataUrl = item.id
+            ) {{
+                posterUrl = item.posterUrl
+            }}
+            ContentKind.SERIES -> {{
+                val episodes = activeBackend.episodes(item.id).map {{ episode ->
+                    newEpisode(url = episode.id) {{
+                        name = episode.title
+                        season = episode.season
+                        episode = episode.episode
+                        posterUrl = episode.posterUrl
+                        description = episode.description
+                    }}
+                }}
+                newTvSeriesLoadResponse(
+                    name = item.title,
+                    url = itemUrl,
+                    type = TvType.TvSeries,
+                    episodes = episodes
+                ) {{
+                    posterUrl = item.posterUrl
+                    plot = item.description
+                    year = item.year
+                    tags = item.tags
+                }}
+            }}
+            ContentKind.EPISODE -> null
+        }}
+    }}
+
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
+        callback: (com.lagradost.cloudstream3.utils.ExtractorLink) -> Unit
+    ): Boolean {{
+        val playback = backend?.resolvePlayback(data) ?: return false
+        callback(newExtractorLink(source = name, name = name, url = playback.url) {{
+            headers = playback.headers
+        }})
+        playback.subtitles.forEach {{ subtitle ->
+            subtitleCallback(newSubtitleFile(
+                lang = subtitle.language ?: "Unknown",
+                url = subtitle.url
+            ) {{
+                headers = subtitle.headers.ifEmpty {{ playback.headers }}
+            }})
+        }}
+        return true
+    }}
 }}
 """,
         f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderSearchMapper.kt": f"""package {package_name}
@@ -182,10 +278,19 @@ data class ProviderItem(
     val kind: ContentKind,
     val url: String? = null,
     val posterUrl: String? = null,
-    val parentId: String? = null
+    val parentId: String? = null,
+    val description: String? = null,
+    val year: Int? = null,
+    val tags: List<String>? = null,
+    val season: Int? = null,
+    val episode: Int? = null
 )
 
-data class SubtitleDescriptor(val url: String, val language: String? = null)
+data class SubtitleDescriptor(
+    val url: String,
+    val language: String? = null,
+    val headers: Map<String, String> = emptyMap()
+)
 
 data class PlaybackDescriptor(
     val url: String,
