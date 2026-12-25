@@ -16,6 +16,7 @@ from analyzer.universal_analysis import (
     CanonicalFinding,
     Evidence,
     EvidenceConfidence,
+    EvidenceKind,
     validate_analysis_adapter,
 )
 
@@ -51,6 +52,7 @@ class ApkStaticAdapter:
                     ),
                     confidence=confidence,
                     excerpt=ref.snippet_redacted,
+                    kind=EvidenceKind.STATIC_BINARY,
                 )
                 for ref in finding.evidence
             )
@@ -182,6 +184,7 @@ class WebSourceAdapter:
                         locator=f"{relative_path}:{line_number}",
                         confidence=EvidenceConfidence.INFERRED,
                         excerpt="Static request call detected; source text omitted.",
+                        kind=EvidenceKind.STATIC_SOURCE,
                     ),),
                     attributes={
                         "client": client,
@@ -256,6 +259,7 @@ class ArchiveStringAdapter:
                                 locator=f"{info.filename}:byte-{match.start()}",
                                 confidence=EvidenceConfidence.INFERRED,
                                 excerpt="Endpoint-like string found in archive; raw value omitted.",
+                                kind=EvidenceKind.ARCHIVE_STRING,
                             ),),
                             attributes={
                                 "host": parsed.hostname,
