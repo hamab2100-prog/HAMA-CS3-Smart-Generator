@@ -157,6 +157,39 @@ class UniversalOrchestratorTests(unittest.TestCase):
             ))
             self.assertEqual([], report["runtime_plans"])
 
+    def test_confirmed_static_evidence_is_not_a_runtime_request(self):
+        class StaticConfirmedAdapter:
+            name = "fixture.static-confirmed"
+            def supports(self, artifact):
+                return artifact.kind is ArtifactKind.WEB_BUNDLE
+            def analyze(self, artifact):
+                from analyzer.universal_analysis import EvidenceKind
+                return [CanonicalFinding(
+                    capability="catalog.search",
+                    operation="search",
+                    protocol="https",
+                    method="GET",
+                    path_template="/catalog",
+                    evidence=(Evidence(
+                        "static-analysis", "src/api.ts:search",
+                        EvidenceConfidence.CONFIRMED,
+                        kind=EvidenceKind.STATIC_SOURCE,
+                    ),),
+                )]
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "web"
+            root.mkdir()
+            (root / "package.json").write_text('{"name":"fixture"}', encoding="utf-8")
+            report = UniversalAnalysisOrchestrator(
+                adapters=[StaticConfirmedAdapter()]
+            ).analyze(root)
+            self.assertEqual([], report["runtime_plans"])
+            self.assertTrue(any(
+                "lacks a confirmed network-request capture" in item
+                for item in report["runtime_blockers"]
+            ))
+
     def test_builtin_archive_adapter_extracts_inferred_endpoint_strings(self):
         with tempfile.TemporaryDirectory() as directory:
             artifact = Path(directory) / "fixture.jar"
@@ -183,6 +216,7 @@ class UniversalOrchestratorTests(unittest.TestCase):
             self.assertEqual("hama.cs3.universal-analysis/v1", report["schema"])
             self.assertEqual(["fixture.web.bundle"], report["adapters"])
             self.assertEqual("graphql", report["findings"][0]["protocol"])
+            self.assertEqual("NETWORK_REQUEST", report["findings"][0]["evidence"][0]["kind"])
             self.assertEqual("runtime.http", report["runtime_plans"][0]["adapter"])
             self.assertEqual(0, report["runtime_plans"][0]["network_requests_performed"])
 
