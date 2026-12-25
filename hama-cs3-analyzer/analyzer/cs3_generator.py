@@ -286,6 +286,30 @@ data class ProviderItem(
     val episode: Int? = null
 )
 
+data class ProviderSession(
+    val accessToken: String? = null,
+    val refreshToken: String? = null,
+    val cookies: Map<String, String> = emptyMap(),
+    val expiresAtEpochSeconds: Long? = null
+)
+
+/** Host implementations must use platform-secure storage; the generator stores no secrets. */
+interface ProviderSessionStore {{
+    suspend fun read(): ProviderSession?
+    suspend fun write(session: ProviderSession)
+    suspend fun clear()
+}}
+
+/** Authentication policy is injected per app; no OAuth, cookie, or token format is assumed. */
+interface ProviderAuthenticator {{
+    suspend fun authenticate(previous: ProviderSession?): ProviderSession
+    suspend fun refresh(session: ProviderSession): ProviderSession?
+}}
+
+interface ProviderRequestAuthorizer {{
+    suspend fun headers(session: ProviderSession?): Map<String, String>
+}}
+
 data class SubtitleDescriptor(
     val url: String,
     val language: String? = null,
@@ -334,6 +358,7 @@ data class RuntimeRequest(
     val method: String,
     val url: String,
     val query: Map<String, String> = emptyMap(),
+    val headers: Map<String, String> = emptyMap(),
     val body: String? = null
 )
 
@@ -382,6 +407,7 @@ class ProviderRuntimeEngine(
     suspend fun execute(
         operationName: String,
         query: Map<String, String> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
         body: String? = null
     ): RuntimeResponse {{
         val operation = operations[operationName]
@@ -406,6 +432,7 @@ class ProviderRuntimeEngine(
                 method = method,
                 url = resolved.toASCIIString(),
                 query = query.toMap(),
+                headers = headers.toMap(),
                 body = body
             )
         )
