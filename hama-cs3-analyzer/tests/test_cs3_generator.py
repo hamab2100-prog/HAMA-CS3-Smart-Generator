@@ -6,6 +6,7 @@ from pathlib import Path
 from analyzer.cs3_blueprint import build_blueprint
 from analyzer.cs3_contract import build_integration_contract
 from analyzer.cs3_generator import generate_cs3_package
+from analyzer.cs3_preflight import validate_integration_contract
 from analyzer.cli import main as cli_main
 
 def empty_report():
@@ -27,6 +28,11 @@ class BlueprintTests(unittest.TestCase):
         self.assertIsNone(contract["api_operations"]["search"])
         self.assertIsNone(contract["authentication"])
         self.assertEqual(contract["evidence_leads"][0]["confidence"], "INFERRED")
+        preflight = validate_integration_contract(contract)
+        self.assertTrue(preflight["contract_valid"])
+        self.assertFalse(preflight["integration_ready"])
+        self.assertEqual(preflight["status"], "BLOCKED")
+        self.assertIn("OPERATION_MAPPING_MISSING:search", preflight["blockers"])
 
     def test_empty_fixture_is_blocked_and_does_not_invent_content(self):
         result = build_blueprint(empty_report())
@@ -56,7 +62,7 @@ class BlueprintTests(unittest.TestCase):
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderRuntime.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedProvider.kt",
-                "cs3_blueprint.json", "provider_contract.json", "README.md",
+                "cs3_blueprint.json", "provider_contract.json", "integration_preflight.json", "README.md",
             ]
             for relative in required:
                 self.assertTrue((root / relative).is_file(), relative)
@@ -76,6 +82,10 @@ class BlueprintTests(unittest.TestCase):
             self.assertEqual(contract["integration_status"], "REQUIRES_REAL_APP_EVIDENCE")
             self.assertIsNone(contract["api_operations"]["search"])
             self.assertIn("required_real_app_validation", contract)
+            preflight = json.loads((root / "integration_preflight.json").read_text(encoding="utf-8"))
+            self.assertTrue(preflight["contract_valid"])
+            self.assertFalse(preflight["integration_ready"])
+            self.assertEqual(result["integration_preflight_status"], "BLOCKED")
 
     def test_generator_sanitizes_plugin_package_name(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -92,7 +102,14 @@ class BlueprintTests(unittest.TestCase):
             self.assertEqual(cli_main(["generate-cs3", str(report_path), "--out-dir", str(output_dir)]), 0)
             self.assertTrue((output_dir / "GeneratedProvider/build.gradle.kts").is_file())
             self.assertTrue((output_dir / "provider_contract.json").is_file())
+            self.assertTrue((output_dir / "integration_preflight.json").is_file())
             self.assertTrue((output_dir / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt").is_file())
+
+    def test_preflight_rejects_malformed_contract(self):
+        result = validate_integration_contract({"schema_version": 999})
+        self.assertFalse(result["contract_valid"])
+        self.assertEqual(result["status"], "INVALID_CONTRACT")
+        self.assertIn("UNSUPPORTED_SCHEMA_VERSION", result["errors"])
 
     def test_invalid_report_type_rejected(self):
         with self.assertRaises(TypeError):
