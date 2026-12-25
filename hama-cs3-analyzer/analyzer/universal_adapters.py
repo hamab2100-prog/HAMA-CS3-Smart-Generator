@@ -16,6 +16,7 @@ from analyzer.universal_analysis import (
     CanonicalFinding,
     Evidence,
     EvidenceConfidence,
+    validate_analysis_adapter,
 )
 
 
@@ -280,5 +281,6 @@ def load_installed_adapters() -> list[object]:
     for item in discovered:
         loaded = item.load()
         adapter = loaded() if isinstance(loaded, type) else loaded
+        validate_analysis_adapter(adapter)
         adapters.append(adapter)
     return adapters
