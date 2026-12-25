@@ -17,7 +17,12 @@ from analyzer.runtime_adapters import (
     RuntimeOperationCandidate,
     default_runtime_registry,
 )
-from analyzer.universal_adapters import ApkStaticAdapter, WebSourceAdapter, load_installed_adapters
+from analyzer.universal_adapters import (
+    ApkStaticAdapter,
+    ArchiveStringAdapter,
+    WebSourceAdapter,
+    load_installed_adapters,
+)
 
 
 _CAPABILITY_DOMAIN_MAP = {
@@ -39,7 +44,10 @@ class UniversalAnalysisOrchestrator:
     """Dispatches by artifact capability; analysis adapters remain independently extensible."""
 
     def __init__(self, adapters: list[object] | None = None) -> None:
-        configured = [ApkStaticAdapter(), WebSourceAdapter(), *load_installed_adapters()] if adapters is None else adapters
+        configured = [
+            ApkStaticAdapter(), WebSourceAdapter(), ArchiveStringAdapter(),
+            *load_installed_adapters(),
+        ] if adapters is None else adapters
         self.registry = AnalyzerRegistry(configured)
 
     def analyze(self, artifact_path) -> dict[str, Any]:
