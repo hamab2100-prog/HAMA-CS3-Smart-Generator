@@ -117,7 +117,7 @@ class BlueprintTests(unittest.TestCase):
             self.assertIn("season = episodeItem.season", provider)
             self.assertIn("episode = episodeItem.episode", provider)
             self.assertIn("headers = subtitle.headers.ifEmpty { playback.headers }", provider)
-            self.assertIn("val headers: Map<String, String> = emptyMap()", provider)
+            self.assertIn("val headers: Map<String, String> = emptyMap()", runtime)
             self.assertIn("suspend fun home(): List<ProviderItem>", runtime)
             self.assertIn("suspend fun categories(): List<ProviderItem>", runtime)
             self.assertIn("suspend fun details(itemId: String): ProviderItem?", runtime)
