@@ -124,7 +124,7 @@ class PhaseCAnalyzerTests(unittest.TestCase):
     def test_apk_v2_v3_signing_block_structure_is_detected(self) -> None:
         import struct
 
-        block_size = 24
+        block_size = 32
         signing_block = struct.pack("<Q", block_size) + (b"PAIRDATA") + struct.pack("<Q", block_size) + b"APK Sig Block 42"
         apk = self.tmp / "signed-block.bin"
         apk.write_bytes(signing_block + b"CENTRAL-DIRECTORY")
