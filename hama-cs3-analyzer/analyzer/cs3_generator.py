@@ -105,6 +105,37 @@ class GeneratedProvider : MainAPI() {{
     override suspend fun search(query: String): List<SearchResponse> = emptyList()
 }}
 """,
+        f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntime.kt": f"""package {package_name}
+
+/** Typed integration boundary. Implement only from verified app traffic and source behavior. */
+enum class ContentKind {{ LIVE, MOVIE, SERIES, EPISODE }}
+
+data class ProviderItem(
+    val id: String,
+    val title: String,
+    val kind: ContentKind,
+    val url: String? = null,
+    val posterUrl: String? = null,
+    val parentId: String? = null
+)
+
+data class SubtitleDescriptor(val url: String, val language: String? = null)
+
+data class PlaybackDescriptor(
+    val url: String,
+    val headers: Map<String, String> = emptyMap(),
+    val subtitles: List<SubtitleDescriptor> = emptyList()
+)
+
+interface ProviderBackend {{
+    suspend fun search(query: String): List<ProviderItem>
+    suspend fun home(): List<ProviderItem>
+    suspend fun categories(): List<ProviderItem>
+    suspend fun details(itemId: String): ProviderItem?
+    suspend fun episodes(seriesId: String): List<ProviderItem>
+    suspend fun resolvePlayback(itemId: String): PlaybackDescriptor?
+}}
+""",
     }
 
 def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_name: str | None = None) -> dict[str, Any]:
