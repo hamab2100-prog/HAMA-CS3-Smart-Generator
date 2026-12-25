@@ -136,31 +136,32 @@ import com.lagradost.cloudstream3.SearchResponse
  * Converts verified backend items into Cloudstream search cards.
  * Episodes are intentionally excluded; they belong to a series load response.
  */
+@Suppress("DEPRECATION_ERROR")
 fun MainAPI.mapProviderItems(items: List<ProviderItem>): List<SearchResponse> =
     items.mapNotNull {{ item ->
         val itemUrl = item.url ?: item.id
         when (item.kind) {{
-            ContentKind.LIVE -> newLiveSearchResponse(
+            ContentKind.LIVE -> com.lagradost.cloudstream3.LiveSearchResponse(
                 name = item.title,
                 url = itemUrl,
-                fix = false
-            ) {{
+                apiName = name,
+                type = com.lagradost.cloudstream3.TvType.Live,
                 posterUrl = item.posterUrl
-            }}
-            ContentKind.MOVIE -> newMovieSearchResponse(
+            )
+            ContentKind.MOVIE -> com.lagradost.cloudstream3.MovieSearchResponse(
                 name = item.title,
                 url = itemUrl,
-                fix = false
-            ) {{
+                apiName = name,
+                type = com.lagradost.cloudstream3.TvType.Movie,
                 posterUrl = item.posterUrl
-            }}
-            ContentKind.SERIES -> newTvSeriesSearchResponse(
+            )
+            ContentKind.SERIES -> com.lagradost.cloudstream3.TvSeriesSearchResponse(
                 name = item.title,
                 url = itemUrl,
-                fix = false
-            ) {{
+                apiName = name,
+                type = com.lagradost.cloudstream3.TvType.TvSeries,
                 posterUrl = item.posterUrl
-            }}
+            )
             ContentKind.EPISODE -> null
         }}
     }}
