@@ -181,13 +181,13 @@ class GeneratedProvider(
                 posterUrl = item.posterUrl
             }}
             ContentKind.SERIES -> {{
-                val episodes = activeBackend.episodes(item.id).map {{ episode ->
-                    newEpisode(url = episode.id) {{
-                        name = episode.title
-                        season = episode.season
-                        episode = episode.episode
-                        posterUrl = episode.posterUrl
-                        description = episode.description
+                val episodes = activeBackend.episodes(item.id).map {{ episodeItem ->
+                    newEpisode(url = episodeItem.id, fix = false) {{
+                        name = episodeItem.title
+                        season = episodeItem.season
+                        episode = episodeItem.episode
+                        posterUrl = episodeItem.posterUrl
+                        description = episodeItem.description
                     }}
                 }}
                 newTvSeriesLoadResponse(
