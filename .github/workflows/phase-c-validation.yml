@@ -58,6 +58,9 @@ jobs:
       - name: Run synthetic end-to-end artifact matrix
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_end_to_end_matrix -v
+      - name: Run release readiness and security gate tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_release_gate -v
       - name: Run synthetic CS3 generator tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_cs3_generator -v
