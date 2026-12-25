@@ -10,6 +10,8 @@ from typing import Iterable
 
 from analyzer.models import Confidence
 from analyzer.orchestrator import AdaptiveApkOrchestrator
+from analyzer.network_capture import HarCaptureAdapter
+
 from analyzer.universal_analysis import (
     ArtifactDescriptor,
     ArtifactKind,
