@@ -203,6 +203,9 @@ class UniversalOrchestratorTests(unittest.TestCase):
             graphql = next(item for item in report["protocol_analysis"] if item["endpoint_template"] == "/graphql")
             self.assertEqual("INFERRED_CANDIDATE", graphql["classification"])
             self.assertEqual("protocol.graphql", graphql["adapter"])
+            self.assertEqual(2, len(report["operation_contracts"]))
+            self.assertTrue(all(item["execution_ready"] is False for item in report["operation_contracts"]))
+            self.assertTrue(any(item["status"] == "INFERRED_CANDIDATE" for item in report["operation_contracts"]))
             self.assertEqual("POST", next(
                 item["method"] for item in report["findings"]
                 if item["path_template"] == "/graphql"
