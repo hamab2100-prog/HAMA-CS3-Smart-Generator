@@ -518,7 +518,8 @@ class ProviderRuntimeEngine(
         "files": manifest_entries,
     }
     _write_text_atomic(target / "generation_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    release_readiness = evaluate_release_gate(report, target / "generation_manifest.json", contract)
+    release_context = report.get("release_gate_context", report) if isinstance(report, dict) else report
+    release_readiness = evaluate_release_gate(release_context, target / "generation_manifest.json", contract)
     return {
         "generation_status": payload["generation_status"],
         "plugin_scaffold_status": "BUILDABLE_SCAFFOLD_GENERATED",
