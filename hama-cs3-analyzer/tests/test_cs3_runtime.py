@@ -79,6 +79,24 @@ class RuntimeConfigTests(unittest.TestCase):
         self.assertIn("RUNTIME_BASE_URL_MUST_BE_HTTPS_WITHOUT_CREDENTIALS", result["errors"])
         self.assertIn("RUNTIME_REQUEST_HEADERS_INVALID:search", result["errors"])
 
+    def test_encoded_traversal_and_query_fragment_paths_are_rejected(self):
+        for unsafe_path in ("/v1/%2e%2e/private", "/v1/%2f%2fevil", "/v1/search?next=evil", "/v1/search#fragment", "/v1\\\\..\\\\private"):
+            with self.subTest(path=unsafe_path):
+                config = confirmed_config()
+                config["operations"]["search"]["request"]["path"] = unsafe_path
+                result = validate_runtime_config(config)
+                self.assertFalse(result["config_valid"])
+                self.assertIn("RUNTIME_REQUEST_PATH_INVALID:search", result["errors"])
+
+    def test_malformed_base_url_and_invalid_mapping_values_are_rejected(self):
+        config = confirmed_config()
+        config["base_url"] = "https://api.example.test:invalid"
+        config["operations"]["search"]["request"]["query"] = {"q": 7}
+        result = validate_runtime_config(config)
+        self.assertFalse(result["config_valid"])
+        self.assertIn("RUNTIME_BASE_URL_INVALID", result["errors"])
+        self.assertIn("RUNTIME_REQUEST_QUERY_MAPPING_INVALID:search", result["errors"])
+
     def test_missing_evidence_refs_blocks_runtime(self):
         config = confirmed_config()
         config["operations"]["playback"]["evidence_refs"] = []
