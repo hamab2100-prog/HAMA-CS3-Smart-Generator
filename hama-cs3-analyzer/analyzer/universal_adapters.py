@@ -92,16 +92,16 @@ class WebSourceAdapter:
         re.IGNORECASE,
     )
     METHOD_PATTERN = re.compile(
-        r"method\\s*:\\s*['\\"](GET|POST|PUT|PATCH|DELETE)['\\"]",
+        r"method\s*:\s*['\\"](GET|POST|PUT|PATCH|DELETE)['\\"]",
         re.IGNORECASE,
     )
     AUTH_PATTERN = re.compile(
-        r"\\b(authorization|bearer|oauth2?|access[_-]?token|refresh[_-]?token|"
-        r"login|signin|authenticate|set-cookie)\\b",
+        r"\b(authorization|bearer|oauth2?|access[_-]?token|refresh[_-]?token|"
+        r"login|signin|authenticate|set-cookie)\b",
         re.IGNORECASE,
     )
     SESSION_PATTERN = re.compile(
-        r"\\b(session(?:id|token)?|cookie|credentials|withcredentials|"
+        r"\b(session(?:id|token)?|cookie|credentials|withcredentials|"
         r"samesite|csrf|xsrf)\\b",
         re.IGNORECASE,
     )
@@ -171,12 +171,12 @@ class WebSourceAdapter:
                 path = parsed.path or "/"
                 if not path.startswith("/") or path.startswith("//") or ".." in path.split("/"):
                     continue
-                line_number = source.count("\\n", 0, match.start()) + 1
+                line_number = source.count("\n", 0, match.start()) + 1
                 client = match.group("client").lower()
-                method_match = re.search(r"\\.(get|post|put|patch|delete)$", client)
+                method_match = re.search(r"\.(get|post|put|patch|delete)$", client)
                 method = method_match.group(1).upper() if method_match else "GET"
                 if not method_match:
-                    nearby = "\\n".join(lines[max(0, line_number - 1):line_number + 4])
+                    nearby = "\n".join(lines[max(0, line_number - 1):line_number + 4])
                     config_method = self.METHOD_PATTERN.search(nearby)
                     if config_method:
                         method = config_method.group(1).upper()
