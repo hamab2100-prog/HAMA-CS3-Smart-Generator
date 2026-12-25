@@ -50,6 +50,22 @@ class UniversalOrchestratorTests(unittest.TestCase):
                 archive.writestr("classes.dex", b"dex\n035\x00synthetic")
             self.assertEqual(ArtifactKind.ANDROID_APK, describe_artifact(apk).kind)
 
+    def test_detects_aab_apks_ipa_and_jvm_archives(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixtures = [
+                ("fixture.aab", [("base/manifest/AndroidManifest.xml", b"x")], ArtifactKind.ANDROID_AAB),
+                ("fixture.apks", [("toc.pb", b"x"), ("splits/base.apk", b"x")], ArtifactKind.ANDROID_APKS),
+                ("fixture.ipa", [("Payload/App.app/Info.plist", b"x")], ArtifactKind.IOS_ARCHIVE),
+                ("fixture.jar", [("com/example/Main.class", b"x")], ArtifactKind.JVM_ARCHIVE),
+            ]
+            for filename, entries, expected in fixtures:
+                artifact = root / filename
+                with zipfile.ZipFile(artifact, "w") as archive:
+                    for name, data in entries:
+                        archive.writestr(name, data)
+                self.assertEqual(expected, describe_artifact(artifact).kind, filename)
+
     def test_detects_web_source_tree(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "web"
