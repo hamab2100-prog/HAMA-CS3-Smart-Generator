@@ -1,0 +1,39 @@
+name: Phase C synthetic validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "hama-cs3-analyzer/**"
+      - ".github/workflows/phase-c-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile analyzer
+        working-directory: hama-cs3-analyzer
+        run: python -m compileall -q analyzer
+      - name: Install required Python dependencies
+        working-directory: hama-cs3-analyzer
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run existing analyzer tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_analyzer -v
+      - name: Run synthetic CS3 blueprint/generator tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_cs3_generator -v
+      - name: Run cryptographic envelope interoperability tests
+        working-directory: hama-cs3-analyzer
+        run: |
+          node --test tests/test_envelope_interop.mjs
+          python -m unittest tests.test_cross_interop -v
