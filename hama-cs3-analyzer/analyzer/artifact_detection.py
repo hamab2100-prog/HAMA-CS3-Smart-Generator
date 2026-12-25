@@ -20,17 +20,11 @@ def _zip_kind(path: Path) -> ArtifactKind:
         name.startswith("base/dex/classes") and name.endswith(".dex") for name in names
     ):
         return ArtifactKind.ANDROID_AAB
-    if "AndroidManifest.xml" in names and any(
-        name.startswith("classes") and name.endswith(".dex") for name in names
-    ):
+    if "AndroidManifest.xml" in names:
         return ArtifactKind.ANDROID_APK
-    if any(name.endswith(".apk") for name in names) and any(
-        name.endswith(".idsig") or name.endswith(".apk") for name in names
-    ):
+    if "toc.pb" in names and any(name.endswith(".apk") for name in names):
         return ArtifactKind.ANDROID_APKS
-    if any(name.endswith(".class") for name in names) and any(
-        name.startswith("META-INF/") for name in names
-    ):
+    if any(name.endswith(".class") for name in names):
         return ArtifactKind.JVM_ARCHIVE
     if "package.json" in names or "index.html" in names:
         return ArtifactKind.WEB_BUNDLE
