@@ -107,3 +107,6 @@ Runtime protocol adapters are independently extensible through the `hama_cs3.run
 ### Session, authentication, and request context boundaries
 
 Generated runtime contracts expose `ProviderSessionStore`, `ProviderAuthenticator`, and `ProviderRequestAuthorizer` independently. The host must supply secure platform storage and the target app's proven authentication flow; no OAuth grant, cookie format, token endpoint, refresh behavior, or credential is guessed or embedded. Runtime requests accept explicit headers so a verified authorizer can attach per-request context. These interfaces are extension points, not a claim that a target app's authentication has been discovered or implemented.
+
+
+Built-in analyzer coverage currently includes the existing Android APK static analyzer and a bounded web/source-tree scanner for common source extensions. The web scanner reports request call sites as **INFERRED** static observations, omits source-line excerpts to avoid copying secrets, and never treats them as proven live API mappings. AAB/APKS, IPA, JVM, and desktop formats are classified where recognized but require a separately installed analyzer adapter for deeper analysis. This is deliberate: classification is not evidence of semantic support.
