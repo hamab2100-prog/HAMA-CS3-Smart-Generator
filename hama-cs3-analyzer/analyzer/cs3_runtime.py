@@ -22,8 +22,16 @@ def _is_nonempty_string(value: Any) -> bool:
 def _safe_relative_path(value: Any) -> bool:
     if not _is_nonempty_string(value) or not value.startswith("/") or value.startswith("//"):
         return False
+    if any(ord(char) < 32 or char == "\\\\" for char in value):
+        return False
+    lowered = value.lower()
+    if any(token in lowered for token in ("%2e", "%2f", "%5c")):
+        return False
     parsed = urlsplit(value)
-    return not parsed.scheme and not parsed.netloc and ".." not in parsed.path.split("/")
+    return (
+        not parsed.scheme and not parsed.netloc and not parsed.query and not parsed.fragment
+        and ".." not in parsed.path.split("/")
+    )
 
 
 def validate_runtime_config(config: Any) -> dict[str, Any]:
@@ -43,11 +51,17 @@ def validate_runtime_config(config: Any) -> dict[str, Any]:
     if not _is_nonempty_string(base_url):
         blockers.append("RUNTIME_BASE_URL_MISSING")
     else:
-        parsed = urlsplit(base_url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
-            errors.append("RUNTIME_BASE_URL_MUST_BE_HTTPS_WITHOUT_CREDENTIALS")
-        if parsed.query or parsed.fragment:
-            errors.append("RUNTIME_BASE_URL_QUERY_OR_FRAGMENT_FORBIDDEN")
+        try:
+            parsed = urlsplit(base_url)
+            # Accessing .port also validates malformed and out-of-range ports.
+            _ = parsed.port
+            if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+                    or any(ord(char) < 32 for char in base_url)):
+                errors.append("RUNTIME_BASE_URL_MUST_BE_HTTPS_WITHOUT_CREDENTIALS")
+            if parsed.query or parsed.fragment:
+                errors.append("RUNTIME_BASE_URL_QUERY_OR_FRAGMENT_FORBIDDEN")
+        except ValueError:
+            errors.append("RUNTIME_BASE_URL_INVALID")
 
     operations = config.get("operations")
     if not isinstance(operations, dict):
@@ -84,7 +98,10 @@ def validate_runtime_config(config: Any) -> dict[str, Any]:
                 errors.append(f"RUNTIME_REQUEST_HEADERS_INVALID:{name}")
             for field in ("query", "body"):
                 mapping = request.get(field, {})
-                if not isinstance(mapping, dict):
+                if not isinstance(mapping, dict) or any(
+                    not _is_nonempty_string(key) or not _is_nonempty_string(value)
+                    for key, value in mapping.items()
+                ):
                     errors.append(f"RUNTIME_REQUEST_{field.upper()}_MAPPING_INVALID:{name}")
         if not isinstance(response, dict) or not response or any(
             not isinstance(k, str) or not _is_nonempty_string(v) for k, v in response.items()
