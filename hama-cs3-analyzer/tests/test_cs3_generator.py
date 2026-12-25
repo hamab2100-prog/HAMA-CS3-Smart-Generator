@@ -8,6 +8,7 @@ from analyzer.cs3_contract import build_integration_contract
 from analyzer.cs3_generator import generate_cs3_package
 from analyzer.cs3_preflight import validate_integration_contract
 from analyzer.cs3_report import validate_analysis_report
+from analyzer.cs3_manifest import verify_generation_manifest
 from analyzer.cli import main as cli_main
 
 def empty_report():
