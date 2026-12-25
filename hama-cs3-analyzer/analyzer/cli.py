@@ -9,6 +9,7 @@ from analyzer.envelope import DEFAULT_MAX_PLAINTEXT_SIZE, HARD_POLICY_MAX_DEK_SI
 from analyzer.orchestrator import AdaptiveApkOrchestrator
 from analyzer.report_renderer import write_html_report, write_json_report
 from analyzer.cs3_generator import generate_cs3_package
+from analyzer.cs3_preflight import validate_integration_contract
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="HAMA CS3 Smart Generator — Phase C APK Analyzer")
@@ -24,6 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     generate_p.add_argument("report", type=Path, help="Path to analysis_report.json produced by the analyze command.")
     generate_p.add_argument("--out-dir", type=Path, default=Path("./out_cs3"), help="Generated plugin project output directory.")
     generate_p.add_argument("--plugin-name", type=str, default=None, help="Optional display name for the generated provider.")
+    preflight_p = sub.add_parser("preflight-cs3", help="Validate a provider contract without claiming real-app integration.")
+    preflight_p.add_argument("contract", type=Path, help="Path to provider_contract.json.")
     args = parser.parse_args(argv)
     if args.command == "probe":
         orch = AdaptiveApkOrchestrator()
@@ -55,6 +58,18 @@ def main(argv: list[str] | None = None) -> int:
             "html_report": str(html_path),
         }, indent=2, ensure_ascii=False))
         return 0
+    if args.command == "preflight-cs3":
+        if not args.contract.is_file():
+            print(f"Provider contract not found: {args.contract}", file=sys.stderr)
+            return 2
+        try:
+            contract = json.loads(args.contract.read_text(encoding="utf-8"))
+            result = validate_integration_contract(contract)
+        except (OSError, json.JSONDecodeError) as ex:
+            print(f"Could not validate provider contract: {ex}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0 if result["integration_ready"] else (3 if result["contract_valid"] else 2)
     if args.command == "generate-cs3":
         if not args.report.is_file():
             print(f"Analysis report not found: {args.report}", file=sys.stderr)
