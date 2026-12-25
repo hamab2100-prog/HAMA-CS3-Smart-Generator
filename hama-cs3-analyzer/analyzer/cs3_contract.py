@@ -6,14 +6,16 @@ are retained as leads and never converted into executable endpoints.
 from __future__ import annotations
 
 from typing import Any
+from analyzer.cs3_report import validate_analysis_report
 
 SCHEMA_VERSION = 1
 DOMAINS = ("LIVE_TV", "CHANNELS", "CATEGORIES", "MOVIES", "SERIES", "EPISODES", "SEARCH", "DETAILS")
 
 
 def build_integration_contract(report: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(report, dict):
-        raise TypeError("analysis report must be a JSON object")
+    errors = validate_analysis_report(report)
+    if errors:
+        raise ValueError("Invalid analysis report: " + ", ".join(errors))
     apk = report.get("apk") or {}
     summaries = report.get("content_summary") or {}
     findings = report.get("findings") or []
