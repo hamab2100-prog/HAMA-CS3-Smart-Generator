@@ -105,6 +105,23 @@ class UniversalOrchestratorTests(unittest.TestCase):
             ))
             self.assertEqual([], report["runtime_plans"])
 
+    def test_builtin_archive_adapter_extracts_inferred_endpoint_strings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifact = Path(directory) / "fixture.jar"
+            with zipfile.ZipFile(artifact, "w") as archive:
+                archive.writestr(
+                    "com/example/Api.class",
+                    b"\\x00\\x01https://api.example.test/v2/catalog?key=never-copy\\x00",
+                )
+            report = UniversalAnalysisOrchestrator().analyze(artifact)
+            self.assertIn("archive.endpoint.strings", report["adapters"])
+            self.assertEqual(1, len(report["findings"]))
+            finding = report["findings"][0]
+            self.assertEqual("/v2/catalog", finding["path_template"])
+            self.assertEqual("INFERRED", finding["evidence"][0]["confidence"])
+            self.assertNotIn("never-copy", json.dumps(finding))
+            self.assertEqual([], report["runtime_plans"])
+
     def test_generic_adapter_runs_through_orchestrator(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "web"
