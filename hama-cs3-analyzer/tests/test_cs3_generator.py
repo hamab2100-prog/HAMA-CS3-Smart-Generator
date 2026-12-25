@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from analyzer.cs3_blueprint import build_blueprint
+from analyzer.cs3_contract import build_integration_contract
 from analyzer.cs3_generator import generate_cs3_package
 from analyzer.cli import main as cli_main
 
@@ -18,6 +19,15 @@ def empty_report():
     }
 
 class BlueprintTests(unittest.TestCase):
+    def test_contract_keeps_unverified_runtime_mappings_empty(self):
+        report = empty_report()
+        report["findings"] = [{"domain": "API_CLIENT", "title": "ApiClient", "confidence": "INFERRED", "engine": "JADX", "detail": "static reference"}]
+        contract = build_integration_contract(report)
+        self.assertEqual(contract["integration_status"], "REQUIRES_REAL_APP_EVIDENCE")
+        self.assertIsNone(contract["api_operations"]["search"])
+        self.assertIsNone(contract["authentication"])
+        self.assertEqual(contract["evidence_leads"][0]["confidence"], "INFERRED")
+
     def test_empty_fixture_is_blocked_and_does_not_invent_content(self):
         result = build_blueprint(empty_report())
         self.assertEqual(result.generation_status, "BLOCKED")
