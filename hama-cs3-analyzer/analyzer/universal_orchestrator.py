@@ -11,6 +11,8 @@ from analyzer.universal_analysis import (
     ArtifactDescriptor,
     CanonicalFinding,
     EvidenceConfidence,
+    EvidenceKind,
+    runtime_confirming_evidence,
 )
 from analyzer.runtime_adapters import (
     RuntimeAdapterSelectionError,
@@ -65,14 +67,11 @@ class UniversalAnalysisOrchestrator:
         for finding in findings:
             if not (finding.protocol and finding.method and finding.path_template):
                 continue
-            evidence = tuple(
-                item for item in finding.evidence
-                if item.confidence is EvidenceConfidence.CONFIRMED
-                and item.source.strip() and item.locator.strip()
-            )
+            evidence = runtime_confirming_evidence(finding)
             if not evidence:
                 runtime_blockers.append(
-                    f"Runtime candidate lacks confirmed evidence: {finding.capability}"
+                    f"Runtime candidate lacks a confirmed network-request capture "
+                    f"or manual verification: {finding.capability}"
                 )
                 continue
             runtime_candidates.append(RuntimeOperationCandidate(
@@ -123,7 +122,11 @@ class UniversalAnalysisOrchestrator:
     def _finding_dict(finding: CanonicalFinding) -> dict[str, Any]:
         item = asdict(finding)
         item["evidence"] = [
-            {**evidence, "confidence": evidence["confidence"].value}
+            {
+                **evidence,
+                "confidence": evidence["confidence"].value,
+                "kind": evidence["kind"].value,
+            }
             for evidence in item["evidence"]
         ]
         return item
