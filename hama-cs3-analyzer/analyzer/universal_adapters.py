@@ -92,7 +92,7 @@ class WebSourceAdapter:
         re.IGNORECASE,
     )
     METHOD_PATTERN = re.compile(
-        r"method\s*:\s*['\\"](GET|POST|PUT|PATCH|DELETE)['\\"]",
+        r"""method\s*:\s*['"](GET|POST|PUT|PATCH|DELETE)['"]""",
         re.IGNORECASE,
     )
     AUTH_PATTERN = re.compile(
@@ -102,7 +102,7 @@ class WebSourceAdapter:
     )
     SESSION_PATTERN = re.compile(
         r"\b(session(?:id|token)?|cookie|credentials|withcredentials|"
-        r"samesite|csrf|xsrf)\\b",
+        r"samesite|csrf|xsrf)\b",
         re.IGNORECASE,
     )
 
