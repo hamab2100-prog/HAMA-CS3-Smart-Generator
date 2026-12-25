@@ -1,47 +1,146 @@
-"""Deterministic, non-executing CS3 blueprint package generator."""
+"""Generate a buildable Cloudstream CS3 plugin scaffold plus evidence blueprint."""
 from __future__ import annotations
-
 import json
+import re
 from pathlib import Path
 from typing import Any
-
 from analyzer.cs3_blueprint import build_blueprint
 
+def _slug(value: str) -> str:
+    value = re.sub(r"[^A-Za-z0-9]+", "", value)
+    return value[:40] or "Generated"
 
-def generate_cs3_package(report: dict[str, Any], output_dir: str | Path) -> dict[str, Any]:
+def _kotlin_string(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+def _plugin_files(label: str, slug: str) -> dict[str, str]:
+    package_name = f"dev.hama.generated.{slug.lower()}"
+    package_path = package_name.replace(".", "/")
+    safe_label = label.strip() or "Generated CS3 Provider"
+    return {
+        "settings.gradle.kts": 'rootProject.name = "GeneratedCS3Plugin"\ninclude("GeneratedProvider")\n',
+        "gradle.properties": "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n",
+        "build.gradle.kts": """import com.android.build.gradle.BaseExtension
+import com.lagradost.cloudstream3.gradle.CloudstreamExtension
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
+buildscript {
+    repositories { google(); mavenCentral(); maven("https://jitpack.io") }
+    dependencies {
+        classpath("com.android.tools.build:gradle:8.7.3")
+        classpath("com.github.recloudstream:gradle:-SNAPSHOT")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.0")
+    }
+}
+allprojects { repositories { google(); mavenCentral(); maven("https://jitpack.io") } }
+fun Project.cloudstream(configuration: CloudstreamExtension.() -> Unit) =
+    extensions.getByName<CloudstreamExtension>("cloudstream").configuration()
+fun Project.android(configuration: BaseExtension.() -> Unit) =
+    extensions.getByName<BaseExtension>("android").configuration()
+subprojects {
+    apply(plugin = "com.android.library")
+    apply(plugin = "kotlin-android")
+    apply(plugin = "com.lagradost.cloudstream3.gradle")
+    cloudstream { setRepo(System.getenv("GITHUB_REPOSITORY") ?: "generated/local") }
+    android {
+        namespace = "dev.hama.generated"
+        defaultConfig { minSdk = 21; compileSdkVersion(35); targetSdk = 35 }
+        compileOptions {
+            sourceCompatibility = JavaVersion.VERSION_1_8
+            targetCompatibility = JavaVersion.VERSION_1_8
+        }
+        tasks.withType<KotlinJvmCompile> {
+            compilerOptions {
+                jvmTarget.set(JvmTarget.JVM_1_8)
+                freeCompilerArgs.addAll("-Xno-call-assertions", "-Xno-param-assertions", "-Xno-receiver-assertions")
+            }
+        }
+    }
+    dependencies {
+        val cloudstream by configurations
+        val implementation by configurations
+        cloudstream("com.lagradost:cloudstream3:pre-release")
+        implementation(kotlin("stdlib"))
+        implementation("com.github.Blatzar:NiceHttp:0.4.11")
+        implementation("org.jsoup:jsoup:1.18.3")
+    }
+}
+""",
+        "GeneratedProvider/build.gradle.kts": """version = 1
+cloudstream {
+    description = "Generated Cloudstream provider scaffold. API integration required."
+    authors = listOf("HAMA CS3 Smart Generator")
+    status = 3
+    tvTypes = listOf("Movie")
+    language = "en"
+    requiresResources = false
+}
+""",
+        f"GeneratedProvider/src/main/kotlin/{package_path}/GeneratedPlugin.kt": f"""package {package_name}
+import android.content.Context
+import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
+import com.lagradost.cloudstream3.plugins.Plugin
+@CloudstreamPlugin
+class GeneratedPlugin : Plugin() {{
+    override fun load(context: Context) {{
+        registerMainAPI(GeneratedProvider())
+    }}
+}}
+""",
+        f"GeneratedProvider/src/main/kotlin/{package_path}/GeneratedProvider.kt": f"""package {package_name}
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.TvType
+/**
+ * Buildable starter provider. Connect only verified, authorized source APIs here.
+ * The reserved .invalid host prevents accidental requests to an invented endpoint.
+ */
+class GeneratedProvider : MainAPI() {{
+    override var mainUrl = "https://example.invalid/"
+    override var name = {_kotlin_string(safe_label)}
+    override var lang = "en"
+    override val supportedTypes = setOf(TvType.Movie)
+    override val hasMainPage = false
+    override suspend fun search(query: String): List<SearchResponse> = emptyList()
+}}
+""",
+    }
+
+def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_name: str | None = None) -> dict[str, Any]:
     target = Path(output_dir)
     target.mkdir(parents=True, exist_ok=True)
-    blueprint = build_blueprint(report)
-    payload = blueprint.to_dict()
-    (target / "cs3_blueprint.json").write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-    status = payload["generation_status"]
+    payload = build_blueprint(report).to_dict()
+    (target / "cs3_blueprint.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    label = (plugin_name or payload.get("app_label") or payload.get("package_name") or "Generated CS3 Provider").strip()
+    generated = _plugin_files(label, _slug(label))
+    for relative_path, content in generated.items():
+        destination = target / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(content, encoding="utf-8")
     readme = [
-        "# CS3 generation assessment",
-        "",
-        f"**Status:** {status}",
-        "",
-        "This package contains an evidence-based blueprint only. It does not claim that a plugin is runnable.",
-        "",
-        "## Blockers",
-        "",
+        "# Generated Cloudstream CS3 plugin scaffold", "",
+        "Build status: buildable starter project (API integration not yet implemented).",
+        f"Evidence assessment: {payload['generation_status']}", "",
+        "Requires JDK 17, Android SDK, and Gradle 8.9.",
+        "Build command: gradle --no-daemon :GeneratedProvider:assembleRelease", "",
+        "This creates a Cloudstream provider module package.", "",
+        "Runtime limitations:",
+        "- Search intentionally returns no results until verified source API mapping is implemented.",
+        "- example.invalid is a reserved placeholder, not the analyzed app server.",
+        "- No endpoints, credentials, sessions, stream URLs, or content are invented.",
+        "- A successful Gradle build proves compilation/package generation only, not working playback.", "",
+        "Evidence blockers:"
     ]
     readme.extend(f"- {item}" for item in payload["blockers"])
-    readme.extend([
-        "",
-        "## Required before implementation",
-        "",
-        "- Confirm API endpoints, request parameters, and response models from authorized evidence.",
-        "- Confirm authentication/session requirements without extracting or exposing secrets.",
-        "- Map playback behavior and supported formats.",
-        "- Validate the generated plugin against an authorized test environment.",
-        "",
-    ])
+    readme.extend(["", "Generated files include root Gradle settings/build files, a provider module, Kotlin plugin entry point, MainAPI provider, and cs3_blueprint.json.", ""])
     (target / "README.md").write_text("\n".join(readme), encoding="utf-8")
     return {
-        "generation_status": status,
+        "generation_status": payload["generation_status"],
+        "plugin_scaffold_status": "BUILDABLE_SCAFFOLD_GENERATED",
+        "plugin_name": label,
+        "plugin_project_path": str(target),
         "blueprint_path": str(target / "cs3_blueprint.json"),
         "readme_path": str(target / "README.md"),
+        "generated_files": sorted(generated.keys()),
         "blockers": payload["blockers"],
     }

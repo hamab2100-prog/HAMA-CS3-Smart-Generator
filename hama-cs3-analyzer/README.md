@@ -1,47 +1,51 @@
 # HAMA CS3 Smart Generator — Phase C: Comprehensive Adaptive APK Analyzer
 
-Isolated cloud-side **static APK analysis system** designed strictly according to the approved Phase A and Phase B architecture.
+Isolated cloud-side **static APK analysis system** designed according to the approved Phase A and Phase B architecture.
 
-> **Scope notice:** This package implements **Phase C only**. It includes a non-executing CS3 blueprint assessment generator; it does **not** generate a runnable Cloudstream plugin or include Phase D Android app code.
+> **Scope:** Phase C analyzes APKs statically and generates a buildable Cloudstream CS3 Kotlin/Gradle plugin scaffold. It does not execute the target APK, invent source endpoints, or claim working playback.
 
 ## Engines Integrated
+1. **ZIP Analyzer** — validates archive structure and inventories non-secret assets.
+2. **AAPT2** — extracts package metadata when available.
+3. **Androguard** — inspects manifest, components, permissions, libraries, and DEX.
+4. **Apktool** — inspects decoded manifest, resources, and targeted Smali.
+5. **JADX** — targeted Java/Kotlin decompilation driven by earlier triage discoveries.
 
-1. **ZIP Analyzer** (`analyzer/engines/zip_engine.py`) — Pure Python stdlib; validates EOCD (`>= 22` bytes, no arbitrary `10 KB` cutoff), `PK\x03\x04` signature, Zip-Bomb ratios, DEX count, native `.so` ABIs, manifest/resources presence, signing metadata, and embedded non-secret asset inventory.
-2. **AAPT2** (`analyzer/engines/aapt2_engine.py`) — `aapt2 dump badging` wrapper for package name, version, app label, SDK levels, permissions, and features.
-3. **Androguard v4.1.4** (`analyzer/engines/androguard_engine.py`) — Binary `AndroidManifest.xml`, components, permissions, library fingerprints, and DEX/package inspection.
-4. **Apktool v3.0.3** (`analyzer/engines/apktool_engine.py`) — Decoded `AndroidManifest.xml`, resources, and targeted Smali inspection.
-5. **JADX v1.5.7** (`analyzer/engines/jadx_engine.py`) — Targeted Java/Kotlin decompilation driven by earlier triage discoveries (never runs blindly when skipped/unneeded).
+Unavailable external engines are reported honestly; they are never fabricated as passing.
 
-All external CLI engines fail honestly with status `UNAVAILABLE` (never fabricated `PASS`) when their binary is absent from the runner environment.
+## Security & Privacy
+- APKs are inspected statically and are never executed.
+- API keys, tokens, passwords, cookies, and presigned query strings are redacted.
+- The analyzer does not bypass DRM, SSL pinning, or authentication.
+- Synthetic CI fixtures are used; CI does not upload or execute real APKs.
 
-## Security & Privacy Guarantees (Phase B Compliant)
+## Generate a Cloudstream CS3 plugin project
+After creating \`analysis_report.json\` with the \`analyze\` command:
 
-- **Envelope Encryption (`analyzer/envelope.py` + `scripts/crypto_reference.mjs`):**
-  - `X25519` ephemeral key agreement (`r_priv` in Runner RAM only)
-  - `HKDF-SHA256` with canonical length-prefixed `salt` (`HAMA-CS3-KEK-SALT-V1`, `jobId` lowercase UUIDv4, mandatory non-empty `uploadId` printable ASCII `1..128` bytes)
-  - `AES-256-GCM` with **mandatory 128-bit (16-byte) tag** for both `wrappedDek` and every chunk
-  - Unique `nonce_i = noncePrefix (8B) || uint32_be(chunkIndex)` (never reused on re-encryption)
-  - Authenticated canonical binary `AAD_header` + `headerSha256` inside every chunk's `AAD_i`
-  - Practical policy caps: `4 MiB` default chunk (`1..8 MiB`), `250 MiB` default max APK, `1 GiB` hard policy ceiling per `DEK` (internal policy, not a NIST numeric limit), `1,024` max chunks
-  - `PK\x03\x04` and ZIP integrity checks run **only after decryption**
-  - Key buffer zeroing is explicitly documented as **Best Effort** (defense-in-depth relies on ephemeral per-job keys and Runner VM termination)
-- **Redaction (`analyzer/redactor.py`):** Strips API keys, tokens, passwords, cookies, and presigned query strings before storing findings, caching, or rendering reports.
-- **No bypasses:** Never executes the target APK, never bypasses DRM/SSL Pinning/auth, and never extracts private credentials.
-
-## Coverage Calculation Formula
-
-`coveragePct = round((weighted_completed_stages / total_applicable_stages) * 100, 1)`
-where each engine contributes to its assigned internal stages (`A`–`E`) and unavailable/failed engines are explicitly subtracted and listed under `incompleteItems`.
-
-
-## CS3 Blueprint Assessment
-
-After producing `analysis_report.json` with the `analyze` command, create an evidence-preserving blueprint assessment:
-
-```bash
+\`\`\`bash
 python -m analyzer.cli generate-cs3 ./out_report/analysis_report.json --out-dir ./out_cs3
-```
+\`\`\`
 
-The output contains `cs3_blueprint.json` and a `README.md` listing unresolved blockers. The status is intentionally conservative: static symbol references do not prove API behavior, authentication/session requirements, or playable streams. This command does **not** create or claim to create an executable Cloudstream plugin.
+Optional display name:
 
-The workflow tests use synthetic fixtures only. No real APK is uploaded or executed by CI.
+\`\`\`bash
+python -m analyzer.cli generate-cs3 ./out_report/analysis_report.json --out-dir ./out_cs3 --plugin-name "My Provider"
+\`\`\`
+
+The output includes:
+- A Kotlin \`@CloudstreamPlugin\` entry point registering a \`MainAPI\` provider.
+- Root Gradle files and a provider-module Gradle file following the official Cloudstream plugin pattern.
+- \`cs3_blueprint.json\` with evidence states and blockers.
+- Build instructions and runtime limitations.
+
+### Build the generated provider
+Requires JDK 17, Android SDK, and Gradle 8.9. In the generated output directory:
+
+\`\`\`bash
+gradle --no-daemon :GeneratedProvider:assembleRelease
+\`\`\`
+
+This produces a buildable starter plugin package. The provider deliberately uses \`https://example.invalid/\` and returns no search results until verified API endpoints, request models, authentication/session behavior, and playback mapping are implemented from authorized evidence. A successful Gradle build proves compilation and packaging only; it does not prove that content loads or streams play.
+
+## Evidence status
+The blueprint may remain \`BLOCKED\` while the Kotlin/Gradle scaffold is generated successfully. These are separate statuses: \`plugin_scaffold_status\` reports scaffold creation, while \`generation_status\` reports unresolved app-specific evidence.

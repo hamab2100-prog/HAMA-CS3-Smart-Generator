@@ -1,14 +1,11 @@
 from __future__ import annotations
-
 import json
 import tempfile
 import unittest
 from pathlib import Path
-
 from analyzer.cs3_blueprint import build_blueprint
 from analyzer.cs3_generator import generate_cs3_package
 from analyzer.cli import main as cli_main
-
 
 def empty_report():
     return {
@@ -19,7 +16,6 @@ def empty_report():
         },
         "playback_summary": {"players_detected": [], "formats_referenced": [], "evidence_count": 0},
     }
-
 
 class BlueprintTests(unittest.TestCase):
     def test_empty_fixture_is_blocked_and_does_not_invent_content(self):
@@ -40,31 +36,47 @@ class BlueprintTests(unittest.TestCase):
         self.assertEqual(movies.confirmed_count, 0)
         self.assertEqual(result.generation_status, "BLOCKED")
 
-    def test_generator_writes_json_and_readme(self):
+    def test_generator_writes_buildable_cloudstream_project(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = generate_cs3_package(empty_report(), tmp)
-            blueprint_path = Path(tmp) / "cs3_blueprint.json"
-            readme_path = Path(tmp) / "README.md"
-            self.assertTrue(blueprint_path.is_file())
-            self.assertTrue(readme_path.is_file())
-            saved = json.loads(blueprint_path.read_text(encoding="utf-8"))
-            self.assertEqual(saved["generation_status"], "BLOCKED")
+            root = Path(tmp)
+            required = [
+                "settings.gradle.kts", "build.gradle.kts", "gradle.properties",
+                "GeneratedProvider/build.gradle.kts",
+                "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt",
+                "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedProvider.kt",
+                "cs3_blueprint.json", "README.md",
+            ]
+            for relative in required:
+                self.assertTrue((root / relative).is_file(), relative)
+            plugin = (root / required[4]).read_text(encoding="utf-8")
+            provider = (root / required[5]).read_text(encoding="utf-8")
+            self.assertIn("@CloudstreamPlugin", plugin)
+            self.assertIn("registerMainAPI(GeneratedProvider())", plugin)
+            self.assertEqual(result["plugin_scaffold_status"], "BUILDABLE_SCAFFOLD_GENERATED")
             self.assertEqual(result["generation_status"], "BLOCKED")
-            self.assertIn("does not claim", readme_path.read_text(encoding="utf-8"))
+            self.assertIn("example.invalid", provider)
+            self.assertIn("emptyList()", provider)
 
-    def test_cli_generates_blueprint_from_saved_analysis_report(self):
+    def test_generator_sanitizes_plugin_package_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            generate_cs3_package(empty_report(), tmp, plugin_name="Film App / 2026")
+            source_files = list(Path(tmp).rglob("GeneratedPlugin.kt"))
+            self.assertEqual(len(source_files), 1)
+            self.assertIn("dev.hama.generated.filmapp", source_files[0].read_text(encoding="utf-8"))
+
+    def test_cli_generates_plugin_project_from_saved_analysis_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             report_path = Path(tmp) / "analysis_report.json"
             output_dir = Path(tmp) / "out"
             report_path.write_text(json.dumps(empty_report()), encoding="utf-8")
             self.assertEqual(cli_main(["generate-cs3", str(report_path), "--out-dir", str(output_dir)]), 0)
-            self.assertTrue((output_dir / "cs3_blueprint.json").is_file())
-            self.assertTrue((output_dir / "README.md").is_file())
+            self.assertTrue((output_dir / "GeneratedProvider/build.gradle.kts").is_file())
+            self.assertTrue((output_dir / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt").is_file())
 
     def test_invalid_report_type_rejected(self):
         with self.assertRaises(TypeError):
             build_blueprint([])
-
 
 if __name__ == "__main__":
     unittest.main()
