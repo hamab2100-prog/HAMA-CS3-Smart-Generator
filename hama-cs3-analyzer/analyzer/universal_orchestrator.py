@@ -250,4 +250,10 @@ def universal_report_to_generator_input(report: dict[str, Any]) -> dict[str, Any
         "incomplete_items": list(report.get("limitations", [])),
         "warnings": ["Universal adapter output is evidence-only; app-specific runtime mappings remain unverified."],
         "deletion_note": "Adapter-specific temporary data handling applies.",
+        "release_gate_context": {
+            "runtime_plans": list(report.get("runtime_plans", [])),
+            "backend_plans": list(report.get("backend_plans", [])),
+            "operation_contracts": list(report.get("operation_contracts", [])),
+            "exchanges": list(report.get("exchanges", [])),
+        },
     }
