@@ -173,6 +173,112 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
     _write_text_atomic(target / "integration_preflight.json", json.dumps(preflight, indent=2, ensure_ascii=False) + "\n")
     label = (plugin_name or payload.get("app_label") or payload.get("package_name") or "Generated CS3 Provider").strip()
     generated = _plugin_files(label, _slug(label))
+    package_name = f"dev.hama.generated.{_slug(label).lower()}"
+    package_path = package_name.replace(".", "/")
+    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntimeEngine.kt"] = f"""package {package_name}
+
+import org.json.JSONObject
+import java.net.URI
+
+/** Request handed to a transport supplied by the host integration. */
+data class RuntimeRequest(
+    val method: String,
+    val url: String,
+    val query: Map<String, String> = emptyMap(),
+    val body: String? = null
+)
+
+data class RuntimeResponse(val statusCode: Int, val body: String)
+
+/** No network implementation is bundled: callers must explicitly inject an approved transport. */
+fun interface RuntimeTransport {
+    suspend fun execute(request: RuntimeRequest): RuntimeResponse
+}
+
+data class RuntimeOperation(
+    val method: String,
+    val path: String,
+    val evidenceStatus: String,
+    val evidenceRefs: List<String>
+)
+
+class ProviderRuntimeEngine(
+    private val baseUrl: String,
+    private val operations: Map<String, RuntimeOperation>,
+    private val transport: RuntimeTransport
+) {
+    private val baseUri: URI = URI(baseUrl)
+
+    init {
+        require(baseUri.scheme == "https" && !baseUri.host.isNullOrBlank())
+        require(baseUri.userInfo == null && baseUri.query == null && baseUri.fragment == null)
+    }
+
+    suspend fun execute(
+        operationName: String,
+        query: Map<String, String> = emptyMap(),
+        body: String? = null
+    ): RuntimeResponse {
+        val operation = operations[operationName]
+            ?: throw IllegalStateException("Runtime operation is not configured: " + operationName)
+
+        require(operation.evidenceStatus == "CONFIRMED") {
+            "Runtime operation lacks confirmed evidence: " + operationName
+        }
+        require(operation.evidenceRefs.isNotEmpty()) {
+            "Runtime operation has no evidence references: " + operationName
+        }
+        require(operation.method.uppercase() in setOf("GET", "POST", "PUT", "PATCH", "DELETE"))
+        require(operation.path.startsWith("/") && !operation.path.startsWith("//"))
+        require(operation.path.split("/").none { it == ".." })
+
+        val resolved = baseUri.resolve(operation.path)
+        require(resolved.scheme == "https" && resolved.host == baseUri.host)
+        require(resolved.userInfo == null && resolved.fragment == null)
+
+        return transport.execute(
+            RuntimeRequest(
+                method = operation.method.uppercase(),
+                url = resolved.toASCIIString(),
+                query = query.toMap(),
+                body = body
+            )
+        )
+    }
+
+    companion object {
+        /** Parses only explicit runtime config; it never infers endpoints from analysis symbols. */
+        fun fromJson(config: JSONObject, transport: RuntimeTransport): ProviderRuntimeEngine {
+            require(config.optInt("schema_version", -1) == 1)
+            val baseUrl = config.optString("base_url", "")
+            val source = config.optJSONObject("operations")
+                ?: throw IllegalArgumentException("Runtime operations object is missing")
+            val parsed = mutableMapOf<String, RuntimeOperation>()
+            val names = listOf("search", "home", "categories", "details", "episodes", "playback")
+            for (name in names) {
+                val item = source.optJSONObject(name) ?: continue
+                val refsJson = item.optJSONArray("evidence_refs")
+                val refs = mutableListOf<String>()
+                if (refsJson != null) {
+                    for (index in 0 until refsJson.length()) {
+                        val ref = refsJson.optString(index, "")
+                        if (ref.isNotBlank()) refs.add(ref)
+                    }
+                }
+                val request = item.optJSONObject("request")
+                    ?: throw IllegalArgumentException("Request mapping is missing: " + name)
+                parsed[name] = RuntimeOperation(
+                    method = request.optString("method", ""),
+                    path = request.optString("path", ""),
+                    evidenceStatus = item.optString("evidence_status", "UNKNOWN"),
+                    evidenceRefs = refs
+                )
+            }
+            return ProviderRuntimeEngine(baseUrl, parsed, transport)
+        }
+    }
+}
+"""
     for relative_path, content in generated.items():
         destination = target / relative_path
         _write_text_atomic(destination, content)
