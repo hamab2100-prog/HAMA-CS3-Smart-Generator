@@ -26,6 +26,14 @@ are represented distinctly so future analyzers can record them without
 collapsing them into generic endpoint evidence. Their presence alone does not
 authorize an outbound runtime request.
 
+The bounded web/source scanner now also flags static references to common
+authentication and session indicators (for example authorization headers,
+token identifiers, cookies, session identifiers, and CSRF markers). It stores
+only a normalized indicator name and source locator; it does not copy nearby
+source values or token contents. These findings are labeled `INFERRED` and
+`STATIC_SOURCE`, so they are discovery hints, not proof of a working login,
+session, or authentication exchange.
+
 ## Current boundary
 Built-in APK, source-tree, and archive analyzers label their evidence according
 to static origin. Direct network capture and manual verification are accepted
