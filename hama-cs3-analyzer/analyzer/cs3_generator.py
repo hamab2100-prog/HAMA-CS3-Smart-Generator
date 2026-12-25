@@ -1,7 +1,10 @@
 """Generate a buildable Cloudstream CS3 plugin scaffold plus evidence blueprint."""
 from __future__ import annotations
+import hashlib
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 from analyzer.cs3_blueprint import build_blueprint
@@ -14,6 +17,24 @@ def _slug(value: str) -> str:
 
 def _kotlin_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
+
+
+def _write_text_atomic(destination: Path, content: str) -> None:
+    """Write generated files atomically so interrupted generation leaves no partial file."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary_name = tempfile.mkstemp(prefix=".hama-tmp-", dir=str(destination.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_name, destination)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except OSError:
+            pass
+        raise
 
 def _plugin_files(label: str, slug: str) -> dict[str, str]:
     package_name = f"dev.hama.generated.{slug.lower()}"
@@ -140,20 +161,21 @@ interface ProviderBackend {{
     }
 
 def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_name: str | None = None) -> dict[str, Any]:
+    if plugin_name is not None and (not isinstance(plugin_name, str) or len(plugin_name) > 120):
+        raise ValueError("plugin_name must be a string of at most 120 characters")
     target = Path(output_dir)
     target.mkdir(parents=True, exist_ok=True)
     payload = build_blueprint(report).to_dict()
     contract = build_integration_contract(report)
-    (target / "cs3_blueprint.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (target / "provider_contract.json").write_text(json.dumps(contract, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_text_atomic(target / "cs3_blueprint.json", json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    _write_text_atomic(target / "provider_contract.json", json.dumps(contract, indent=2, ensure_ascii=False) + "\n")
     preflight = validate_integration_contract(contract)
-    (target / "integration_preflight.json").write_text(json.dumps(preflight, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    _write_text_atomic(target / "integration_preflight.json", json.dumps(preflight, indent=2, ensure_ascii=False) + "\n")
     label = (plugin_name or payload.get("app_label") or payload.get("package_name") or "Generated CS3 Provider").strip()
     generated = _plugin_files(label, _slug(label))
     for relative_path, content in generated.items():
         destination = target / relative_path
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(content, encoding="utf-8")
+        _write_text_atomic(destination, content)
     readme = [
         "# Generated Cloudstream CS3 plugin scaffold", "",
         "Build status: buildable starter project (API integration not yet implemented).",
@@ -172,7 +194,29 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
     ]
     readme.extend(f"- {item}" for item in payload["blockers"])
     readme.extend(["", "Generated files include root Gradle settings/build files, a provider module, Kotlin plugin entry point, MainAPI provider, and cs3_blueprint.json.", ""])
-    (target / "README.md").write_text("\n".join(readme), encoding="utf-8")
+    _write_text_atomic(target / "README.md", "\n".join(readme))
+    manifest_entries = []
+    manifest_paths = sorted(
+        [target / "cs3_blueprint.json", target / "provider_contract.json",
+         target / "integration_preflight.json", target / "README.md"]
+        + [target / relative_path for relative_path in generated]
+    )
+    for path in manifest_paths:
+        raw = path.read_bytes()
+        manifest_entries.append({
+            "path": path.relative_to(target).as_posix(),
+            "size_bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        })
+    manifest = {
+        "schema_version": 1,
+        "generator": "HAMA CS3 Smart Generator",
+        "artifact_type": "CLOUDSTREAM_CS3_STARTER_SCAFFOLD",
+        "integration_status": contract["integration_status"],
+        "preflight_status": preflight["status"],
+        "files": manifest_entries,
+    }
+    _write_text_atomic(target / "generation_manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     return {
         "generation_status": payload["generation_status"],
         "plugin_scaffold_status": "BUILDABLE_SCAFFOLD_GENERATED",
@@ -180,7 +224,9 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
         "plugin_project_path": str(target),
         "blueprint_path": str(target / "cs3_blueprint.json"),
         "readme_path": str(target / "README.md"),
-        "generated_files": sorted(generated.keys()) + ["cs3_blueprint.json", "provider_contract.json", "integration_preflight.json", "README.md"],
+        "generated_files": sorted(generated.keys()) + ["cs3_blueprint.json", "provider_contract.json", "integration_preflight.json", "README.md", "generation_manifest.json"],
+        "manifest_path": str(target / "generation_manifest.json"),
+        "manifest_sha256": hashlib.sha256((target / "generation_manifest.json").read_bytes()).hexdigest(),
         "integration_status": contract["integration_status"],
         "integration_preflight_status": preflight["status"],
         "integration_preflight_blockers": preflight["blockers"],
