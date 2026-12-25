@@ -60,7 +60,13 @@ jobs:
         working-directory: hama-cs3-analyzer
         run: |
           python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
           from analyzer.cs3_generator import generate_cs3_package
+          from analyzer.universal_orchestrator import (
+              UniversalAnalysisOrchestrator,
+              universal_report_to_generator_input,
+          )
           names = ("LIVE_TV", "CHANNELS", "CATEGORIES", "MOVIES", "SERIES", "EPISODES", "SEARCH", "DETAILS")
           report = {
               "apk": {"package_name": "org.example.synthetic", "app_label": "Synthetic Fixture", "sha256": "a" * 64},
@@ -68,9 +74,23 @@ jobs:
               "playback_summary": {"players_detected": [], "formats_referenced": [], "evidence_count": 0},
           }
           generate_cs3_package(report, "../out_cs3_synthetic")
+          with TemporaryDirectory() as temp:
+              web_root = Path(temp) / "web-fixture"
+              (web_root / "src").mkdir(parents=True)
+              (web_root / "package.json").write_text('{"name":"synthetic-web"}', encoding="utf-8")
+              (web_root / "src" / "api.js").write_text(
+                  'fetch("https://api.example.test/v1/catalog");', encoding="utf-8"
+              )
+              universal_report = UniversalAnalysisOrchestrator().analyze(web_root)
+              generate_cs3_package(
+                  universal_report_to_generator_input(universal_report),
+                  "../out_cs3_universal",
+              )
           PY
-      - name: Build generated Cloudstream plugin scaffold
-        run: gradle --no-daemon -p out_cs3_synthetic :GeneratedProvider:assembleRelease
+      - name: Build generated Cloudstream plugin scaffolds
+        run: |
+          gradle --no-daemon -p out_cs3_synthetic :GeneratedProvider:assembleRelease
+          gradle --no-daemon -p out_cs3_universal :GeneratedProvider:assembleRelease
       - name: Run cryptographic envelope interoperability tests
         working-directory: hama-cs3-analyzer
         run: |
