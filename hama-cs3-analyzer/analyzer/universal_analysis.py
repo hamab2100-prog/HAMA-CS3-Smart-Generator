@@ -162,16 +162,23 @@ def confirmed_evidence(finding: CanonicalFinding) -> tuple[Evidence, ...]:
     )
 
 
+def is_runtime_authorizing_evidence(item: Evidence) -> bool:
+    """Whether one evidence item is strong enough to authorize a runtime operation."""
+    return (
+        item.confidence is EvidenceConfidence.CONFIRMED
+        and bool(item.source.strip())
+        and bool(item.locator.strip())
+        and item.kind in {
+            EvidenceKind.NETWORK_REQUEST,
+            EvidenceKind.MANUAL_VERIFIED,
+        }
+    )
+
+
 def runtime_confirming_evidence(finding: CanonicalFinding) -> tuple[Evidence, ...]:
     """Only direct request captures or explicit manual verification can authorize runtime plans.
 
     A static code reference may be confirmed as a code fact, but it does not prove
     that a request is sent, reachable, accepted, or still valid at runtime.
     """
-    return tuple(
-        item for item in confirmed_evidence(finding)
-        if item.kind in {
-            EvidenceKind.NETWORK_REQUEST,
-            EvidenceKind.MANUAL_VERIFIED,
-        }
-    )
+    return tuple(item for item in finding.evidence if is_runtime_authorizing_evidence(item))
