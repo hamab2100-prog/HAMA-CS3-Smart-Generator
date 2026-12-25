@@ -22,7 +22,7 @@ def _is_nonempty_string(value: Any) -> bool:
 def _safe_relative_path(value: Any) -> bool:
     if not _is_nonempty_string(value) or not value.startswith("/") or value.startswith("//"):
         return False
-    if any(ord(char) < 32 or char == "\\\\" for char in value):
+    if "\\" in value or any(ord(char) < 32 for char in value):
         return False
     lowered = value.lower()
     if any(token in lowered for token in ("%2e", "%2f", "%5c")):
@@ -32,7 +32,6 @@ def _safe_relative_path(value: Any) -> bool:
         not parsed.scheme and not parsed.netloc and not parsed.query and not parsed.fragment
         and ".." not in parsed.path.split("/")
     )
-
 
 def validate_runtime_config(config: Any) -> dict[str, Any]:
     """Return deterministic validation results; never contacts the configured host."""
