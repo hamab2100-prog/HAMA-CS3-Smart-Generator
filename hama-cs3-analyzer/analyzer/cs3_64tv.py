@@ -124,7 +124,7 @@ def _safe_source_adapter(report: dict[str, Any]) -> dict[str, Any]:
 def _evidence(report: dict[str, Any]) -> dict[str, Any]:
     findings = report.get("findings", [])
     items = []
-    for finding in findings[:5000] if isinstance(findings, list) else []:
+    for finding in (findings[:5000] if isinstance(findings, list) else []):
         if not isinstance(finding, dict):
             continue
         confidence = str(finding.get("confidence", "UNKNOWN")).upper()
