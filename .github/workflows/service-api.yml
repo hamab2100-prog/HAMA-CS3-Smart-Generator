@@ -37,6 +37,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install -r service/requirements.txt
+          python -m pip install -e ../examples/hama-cs3-analyzer-plugin-template
       - name: Run analyzer regression suite
         working-directory: source/hama-cs3-analyzer
         run: python -m unittest discover -s tests -v
