@@ -59,6 +59,27 @@ def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
     return matched
 
 
+def _semantic_model_hints(signal: Dict[str, Any]) -> List[ContentDomain]:
+    """Return conservative inferred content domains from explicit JSON field names.
+
+    These are model-shape hints only. They never establish an API operation,
+    endpoint, authentication flow, or executable provider mapping.
+    """
+    if str(signal.get("kind", "")) != "application_architecture":
+        return []
+    haystack = f"{signal.get('symbol', '')} {signal.get('text', '')}".lower()
+    rules = (
+        (ContentDomain.CATEGORIES, r"\\b(cat_name|cat_id|category_name|category_id|genre_name|genre_id)\\b"),
+        (ContentDomain.MOVIES, r"\\b(movie_id|movie_name|movie_title|film_id|film_title)\\b"),
+        (ContentDomain.SERIES, r"\\b(series_id|series_name|tvshow_id|season_id)\\b"),
+        (ContentDomain.EPISODES, r"\\b(episode_id|episode_name|episode_number|ep_list)\\b"),
+        (ContentDomain.SEARCH, r"\\b(search_query|search_term|query_text)\\b"),
+        (ContentDomain.DETAILS, r"\\b(synopsis|overview|detail_text|description)\\b"),
+        (ContentDomain.LIVE_TV, r"\\b(live_url|stream_url|channel_url|stream_type)\\b"),
+    )
+    return [domain for domain, pattern in rules if re.search(pattern, haystack)]
+
+
 def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
     """Convert raw engine signals into deduplicated, redacted, evidence-backed Findings."""
     seen: set[tuple[str, str, str]] = set()
@@ -67,6 +88,8 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
     for sig in raw_signals:
         kind = str(sig.get("kind", ""))
         domains = _classify_signal(sig)
+        semantic_hints = _semantic_model_hints(sig)
+        domains = list(dict.fromkeys(domains + semantic_hints))
         if not domains:
             continue
         engine = str(sig.get("engine", "UNKNOWN"))
@@ -77,6 +100,7 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
         text = redact_text(str(sig.get("text", "")))
 
         for domain in domains:
+            domain_conf = Confidence.INFERRED if domain in semantic_hints else conf
             dedupe_key = (domain.value, file_path, symbol or "")
             if dedupe_key in seen:
                 continue
@@ -86,7 +110,7 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
                     domain=domain,
                     title=f"{domain.value}: {symbol or file_path}",
                     detail=text,
-                    confidence=conf,
+                    confidence=domain_conf,
                     engine=engine,
                     evidence=[EvidenceRef(file_path=file_path, symbol=symbol, snippet_redacted=text[:220])],
                     metadata={"signal_kind": kind},
