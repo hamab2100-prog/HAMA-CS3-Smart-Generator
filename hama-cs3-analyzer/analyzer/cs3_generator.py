@@ -352,15 +352,15 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
     generated = _plugin_files(label, _slug(label))
     package_name = f"dev.hama.generated.{_slug(label).lower()}"
     package_path = package_name.replace(".", "/")
-    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/PluginArchitecture.kt"] = f\"\"\"package {package_name}
+    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/PluginArchitecture.kt"] = f"""package {package_name}
 
 /** Generic Cloudstream lifecycle and provider hook contract. */
 enum class ProviderHook {{ MAIN_PAGE, SEARCH, DETAILS, PLAYBACK_LINKS, SUPPORTED_TYPES }}
 
 data class ProviderArchitecture(
-    val entryPointBase: String = \"com.lagradost.cloudstream3.plugins.Plugin\",
-    val providerBase: String = \"com.lagradost.cloudstream3.MainAPI\",
-    val registrationMethod: String = \"registerMainAPI\",
+    val entryPointBase: String = "com.lagradost.cloudstream3.plugins.Plugin",
+    val providerBase: String = "com.lagradost.cloudstream3.MainAPI",
+    val registrationMethod: String = "registerMainAPI",
     val hooks: Set<ProviderHook> = ProviderHook.values().toSet()
 )
 
@@ -368,9 +368,9 @@ data class ProviderArchitecture(
 object GeneratedProviderArchitecture {{
     val contract = ProviderArchitecture()
     const val runtimeReady = false
-    const val evidencePolicy = \"Only confirmed app-specific evidence can enable runtime adapters.\"
+    const val evidencePolicy = "Only confirmed app-specific evidence can enable runtime adapters."
 }}
-\"\"\"
+"""
     generated[f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntimeEngine.kt"] = f\"\"\"package {package_name}
 
 import org.json.JSONObject
