@@ -132,7 +132,7 @@ class JadxEngine(AnalyzerEngine):
             if "WebViewClient" in content and "shouldInterceptRequest" in content:
                 architecture_markers.append(("webview_request_interception", "WebView request interception is implemented in this app class."))
             if ("OkHttp" in content or "okhttp3" in content) and (
-                "newCall" in content or "mo14406" in content or "execute(" in content
+                "newCall(" in content or ".execute(" in content or ".enqueue(" in content
             ):
                 architecture_markers.append(("http_transport", "An HTTP client call site is present in this app class."))
             if "FirebaseFirestore" in content or "FirebaseDatabase" in content:
