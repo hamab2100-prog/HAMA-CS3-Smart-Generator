@@ -39,12 +39,16 @@ jobs:
           cp source/mobile/pubspec.yaml mobile_build/pubspec.yaml
           rm -rf mobile_build/lib mobile_build/test
           cp -R source/mobile/lib mobile_build/lib
+          cp -R source/mobile/test mobile_build/test
       - name: Resolve dependencies
         working-directory: mobile_build
         run: flutter pub get
       - name: Analyze Dart source
         working-directory: mobile_build
-        run: dart analyze lib
+        run: dart analyze lib test
+      - name: Run Flutter widget tests
+        working-directory: mobile_build
+        run: flutter test
       - name: Build debug APK
         working-directory: mobile_build
         run: flutter build apk --debug
