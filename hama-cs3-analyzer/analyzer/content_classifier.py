@@ -33,6 +33,25 @@ _DOMAIN_RULES: List[Tuple[ContentDomain, re.Pattern[str]]] = [
 
 
 _CAMEL_RE = re.compile(r"([a-z0-9])([A-Z])")
+_CONTENT_DOMAINS = {
+    ContentDomain.LIVE_TV, ContentDomain.CHANNELS, ContentDomain.CATEGORIES,
+    ContentDomain.MOVIES, ContentDomain.SERIES, ContentDomain.EPISODES,
+    ContentDomain.SEARCH, ContentDomain.DETAILS,
+}
+
+
+def _is_application_code_signal(signal: Dict[str, Any]) -> bool:
+    """Exclude dependency UI/library names from app content-domain detection."""
+    path = str(signal.get("file", "")).replace("\\", "/")
+    return path.startswith((
+        "sources/com/t4w/ostora516/",
+        "sources/p000/",
+        "dex:com/t4w/ostora516/",
+        "dex:p000/",
+        "smali/com/t4w/ostora516/",
+        "smali/p000/",
+        "smali_classes",
+    ))
 
 
 def _normalize_for_match(text: str) -> str:
@@ -56,6 +75,8 @@ def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
     raw_haystack = f"{signal.get('symbol', '')} {signal.get('file', '')} {signal.get('text', '')}"
     haystack = _normalize_for_match(raw_haystack)
     matched = [domain for domain, pat in _DOMAIN_RULES if pat.search(raw_haystack) or pat.search(haystack)]
+    if kind in {"class_name", "jadx_symbol", "smali_class"} and not _is_application_code_signal(signal):
+        matched = [domain for domain in matched if domain not in _CONTENT_DOMAINS]
     if kind == "media_hint" and ContentDomain.PLAYBACK not in matched:
         matched.append(ContentDomain.PLAYBACK)
     if kind == "asset_json" and ContentDomain.API_CLIENT not in matched and ContentDomain.DATA_MODEL not in matched:
@@ -105,7 +126,11 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
         text = redact_text(str(sig.get("text", "")))
 
         for domain in domains:
-            domain_conf = Confidence.INFERRED if domain in semantic_hints or (domain == ContentDomain.PLAYBACK and kind not in {"playback_engine", "playback_callsite"}) else conf
+            domain_conf = Confidence.INFERRED if (
+                domain in semantic_hints
+                or (domain == ContentDomain.PLAYBACK and kind not in {"playback_engine", "playback_callsite"})
+                or (domain in _CONTENT_DOMAINS and kind in {"class_name", "jadx_symbol", "smali_class"})
+            ) else conf
             dedupe_key = (domain.value, file_path, symbol or "")
             if dedupe_key in seen:
                 continue
