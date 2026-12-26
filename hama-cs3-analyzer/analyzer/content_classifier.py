@@ -65,6 +65,7 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
     findings: List[Finding] = []
 
     for sig in raw_signals:
+        kind = str(sig.get("kind", ""))
         domains = _classify_signal(sig)
         if not domains:
             continue
