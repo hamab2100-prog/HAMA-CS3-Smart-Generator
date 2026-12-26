@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 from analyzer.cs3_report import validate_analysis_report
+from analyzer.playback_architecture import build_playback_architecture
 
 SCHEMA_VERSION = 1
 DOMAINS = ("LIVE_TV", "CHANNELS", "CATEGORIES", "MOVIES", "SERIES", "EPISODES", "SEARCH", "DETAILS")
@@ -20,6 +21,7 @@ def build_integration_contract(report: dict[str, Any]) -> dict[str, Any]:
     summaries = report.get("content_summary") or {}
     findings = report.get("findings") or []
     relationships = report.get("relationships") or []
+    playback_architecture = build_playback_architecture(report)
     domains = {}
     for name in DOMAINS:
         item = summaries.get(name) or {}
@@ -74,6 +76,7 @@ def build_integration_contract(report: dict[str, Any]) -> dict[str, Any]:
         "session_strategy": None,
         "pagination_strategy": None,
         "playback_strategy": None,
+        "playback_architecture": playback_architecture,
         "integration_status": "REQUIRES_REAL_APP_EVIDENCE",
         "required_real_app_validation": [
             "Confirm request URLs, methods, headers, parameters, and response schemas.",
