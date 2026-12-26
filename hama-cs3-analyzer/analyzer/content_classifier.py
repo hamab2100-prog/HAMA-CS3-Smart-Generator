@@ -41,16 +41,18 @@ _CONTENT_DOMAINS = {
 
 
 def _is_application_code_signal(signal: Dict[str, Any]) -> bool:
-    """Exclude dependency UI/library names from app content-domain detection."""
+    """Exclude known dependency namespaces while retaining generic app packages."""
     path = str(signal.get("file", "")).replace("\\", "/")
-    return path.startswith((
-        "sources/com/t4w/ostora516/",
-        "sources/p000/",
-        "dex:com/t4w/ostora516/",
-        "dex:p000/",
-        "smali/com/t4w/ostora516/",
-        "smali/p000/",
-    )) or bool(re.match(r"smali_classes\d+/(?:com/t4w/ostora516|p000)/", path))
+    if path.startswith("dex:"):
+        # Androguard emits class_name signals only for the APK manifest package.
+        return True
+    if path.startswith(("sources/app/", "sources/obfuscated/", "sources/p000/", "sources/com/t4w/ostora516/")):
+        return True
+    if path.startswith(("sources/androidx/", "sources/com/google/", "sources/kotlin/", "sources/java/", "sources/okhttp3/", "sources/retrofit2/")):
+        return False
+    if path.startswith(("smali/p000/", "smali/com/t4w/ostora516/")):
+        return True
+    return bool(re.match(r"smali_classes\d+/(?:com/t4w/ostora516|p000)/", path))
 
 
 def _normalize_for_match(text: str) -> str:
