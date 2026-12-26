@@ -1,7 +1,24 @@
 # HAMA CS3 Smart Generator — Android
 
-Flutter Android client for selecting an APK and performing a first-pass local structural inspection.
+Flutter Android client with a black-and-gold interface and separate upload, analysis, and result screens.
 
-Current scope: APK selection, ZIP integrity and entry inspection, DEX count, SHA-256, and conservative keyword indicators.
+## Implemented local engines
 
-Not yet implemented: full Android manifest/resource decoding, runtime capture, Kotlin/Cloudstream provider generation, DEX compilation, and final `.cs3` packaging. The app deliberately does not fabricate endpoints, credentials, or a successful plugin package.
+- APK ZIP integrity validation and archive inventory.
+- Multi-DEX discovery and bounds-checked DEX identifier parsing.
+- DEX string, type, class, superclass, and method-symbol extraction.
+- Android binary XML manifest decoding for package/version, permissions, application label, and activity names.
+- Technology-family and content-domain indicators, explicitly labelled as static-analysis leads.
+- SHA-256 source fingerprint and a structured evidence report.
+
+## Generator status
+
+The Python analyzer and Cloudstream generator are maintained in `hama-cs3-analyzer/`. CI builds synthetic Cloudstream projects, packages `.cs3` files, and validates the manifest and DEX class hierarchy.
+
+The Android client is not yet connected to that Python generation pipeline. Its current downloadable result is an analysis-evidence ZIP, not an installable `.cs3` plugin.
+
+## Evidence and safety boundaries
+
+Static strings, class names, and inheritance are not proof of live API behavior. Endpoints, request mappings, authentication/session logic, and playback resolution must be confirmed from authorized evidence before a provider runtime can be enabled. The generator must not invent service URLs, credentials, signatures, or stream addresses.
+
+A successful Android build or synthetic CS3 build proves compilation and archive structure only; it does not prove that an app-specific provider works in Cloudstream.
