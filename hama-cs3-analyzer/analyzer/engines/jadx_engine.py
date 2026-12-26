@@ -41,15 +41,15 @@ def _external_media_intent_candidate(content: str) -> bool:
     classifying ordinary share, login, browser, and navigation intents as players.
     """
     view_action = bool(re.search(
-        r"(?:Intent\\.ACTION_VIEW|['\\\"]android\\.intent\\.action\\.VIEW['\\\"])", content
+        r"(?:Intent\.ACTION_VIEW|['\\"]android\.intent\.action\.VIEW['\\"])", content
     ))
-    dispatch = bool(re.search(r"\\bstartActivity(?:ForResult)?\\s*\\(", content))
+    dispatch = bool(re.search(r"\bstartActivity(?:ForResult)?\s*\(", content))
     media_type = bool(re.search(
-        r"['\\\"](?:video|audio)/(?:\\*|[A-Za-z0-9.+-]+)['\\\"]", content, re.I
+        r"['\\"](?:video|audio)/(?:\*|[A-Za-z0-9.+-]+)['\\"]", content, re.I
     ))
     uri_handoff = bool(re.search(
-        r"\\.\\s*(?:setData|setDataAndType)\\s*\\(", content
-    ) or re.search(r"\\bUri\\.parse\\s*\\(", content))
+        r"\.\s*(?:setData|setDataAndType)\s*\(", content
+    ) or re.search(r"\bUri\.parse\s*\(", content))
     return view_action and dispatch and media_type and uri_handoff
 
 
@@ -185,7 +185,7 @@ class JadxEngine(AnalyzerEngine):
                 token = "JSONObject"
                 architecture_markers.append(("json_content_mapping", "JSON response parsing is present; observed field names: " + ", ".join(json_fields[:20]), token))
             if _external_media_intent_candidate(content) and len(raw_signals) < 400:
-                token_match = re.search(r"Intent\\.ACTION_VIEW|android\\.intent\\.action\\.VIEW", content)
+                token_match = re.search(r"Intent\.ACTION_VIEW|android\.intent\.action\.VIEW", content)
                 token_index = token_match.start() if token_match else 0
                 raw_signals.append({
                     "engine": self.name,
