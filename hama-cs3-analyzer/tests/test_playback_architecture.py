@@ -99,6 +99,27 @@ class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
 
 
 class PlaybackArchitectureProfileTests(unittest.TestCase):
+    def test_webview_summary_alone_reaches_architecture_profile(self):
+        result = build_playback_architecture({
+            "playback_summary": {
+                "players_detected": [],
+                "external_handoff_candidates": [],
+                "webview_media_candidates": [{
+                    "status": "INFERRED",
+                    "evidence_refs": [{
+                        "file": "sources/app/MediaBridge.java",
+                        "symbol": "MediaBridge::webview_media_interception_candidate",
+                        "line": 27,
+                    }],
+                }],
+            },
+            "findings": [],
+        })
+        self.assertEqual("WEBVIEW_MEDIA_CANDIDATE", result["architecture"])
+        self.assertEqual("UNKNOWN", result["cloudstream_capability"])
+        self.assertEqual(1, len(result["evidence_refs"]))
+        self.assertEqual(27, result["evidence_refs"][0]["line"])
+
     def test_external_handoff_is_only_a_candidate_and_capability_stays_unknown(self):
         result = build_playback_architecture({
             "playback_summary": {
