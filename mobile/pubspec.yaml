@@ -1,7 +1,7 @@
 name: hama_cs3_smart_generator
 description: HAMA CS3 Smart Generator Android application.
 publish_to: none
-version: 0.1.0+1
+version: 1.0.0+1
 environment:
   sdk: ">=3.4.0 <4.0.0"
 dependencies:
@@ -14,5 +14,22 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.6
 flutter:
   uses-material-design: true
+  assets:
+    - assets/hama_logo.jpg
+flutter_launcher_icons:
+  android: true
+  image_path: assets/hama_logo.jpg
+  adaptive_icon_background: "#080A0F"
+  adaptive_icon_foreground: assets/hama_logo.jpg
+flutter_native_splash:
+  color: "#080A0F"
+  image: assets/hama_logo.jpg
+  android: true
+  android_12:
+    color: "#080A0F"
+    image: assets/hama_logo.jpg
+    icon_background_color: "#080A0F"

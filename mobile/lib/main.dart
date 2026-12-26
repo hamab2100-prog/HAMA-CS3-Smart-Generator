@@ -21,11 +21,82 @@ class HamaApp extends StatelessWidget {
     theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: bg,
       colorScheme: ColorScheme.fromSeed(seedColor: gold, brightness: Brightness.dark),
       useMaterial3: true),
-    home: const UploadPage(),
+    home: const AnimatedSplashPage(),
   );
 }
 
-class ApkReport {
+
+class AnimatedSplashPage extends StatefulWidget {
+  const AnimatedSplashPage({super.key});
+  @override
+  State<AnimatedSplashPage> createState() => _AnimatedSplashPageState();
+}
+class _AnimatedSplashPageState extends State<AnimatedSplashPage>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+  late final Animation<double> _fade;
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1700));
+    _scale = CurvedAnimation(parent: _controller, curve: Curves.easeOutBack);
+    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+    _controller.forward();
+    Future<void>.delayed(const Duration(milliseconds: 2700), () {
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder<void>(
+          transitionDuration: const Duration(milliseconds: 650),
+          pageBuilder: (_, animation, __) => const UploadPage(),
+          transitionsBuilder: (_, animation, __, child) =>
+              FadeTransition(opacity: animation, child: child),
+        ),
+      );
+    });
+  }
+  @override
+  void dispose() { _controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: bg,
+    body: Center(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) => Opacity(
+          opacity: _fade.value,
+          child: Transform.scale(scale: 0.72 + (_scale.value * 0.28), child: child),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 238, height: 238, padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(42),
+              boxShadow: [
+                BoxShadow(color: const Color(0xFF25DCEB).withOpacity(.28), blurRadius: 38, spreadRadius: 3),
+                BoxShadow(color: const Color(0xFF8A63FF).withOpacity(.18), blurRadius: 60, spreadRadius: 5),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(36),
+              child: Image.asset('assets/hama_logo.jpg', fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(height: 28),
+          const Text('HAMA CS3', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, letterSpacing: 3)),
+          const SizedBox(height: 7),
+          const Text('SMART GENERATOR', style: TextStyle(color: gold, fontSize: 11, letterSpacing: 3)),
+          const SizedBox(height: 30),
+          SizedBox(width: 116, child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: const LinearProgressIndicator(minHeight: 3, color: Color(0xFF43DCE8), backgroundColor: Colors.white12),
+          )),
+        ]),
+      ),
+    ),
+  );
+}
+\nclass ApkReport {
   const ApkReport({required this.fileName, required this.size, required this.sha,
     required this.entries, required this.dex, required this.resources,
     required this.assets, required this.nativeLibs, required this.manifest,
@@ -196,7 +267,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
       zip.addFile(ArchiveFile('README.txt', readme.length, readme));
       setState(() { conversion = .78; conversionText = 'ضغط الحزمة والتحقق من سلامتها'; });
       final encoded = ZipEncoder().encode(zip);
-      if (encoded == null || encoded.isEmpty) throw StateError('فشل إنشاء الأرشيف');
+      if (encoded.isEmpty) throw StateError('فشل إنشاء الأرشيف');
       final verified = ZipDecoder().decodeBytes(encoded, verify: true);
       if (verified.files.length != 2) throw StateError('فشل التحقق من محتويات الأرشيف');
       if (!mounted) return;

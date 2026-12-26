@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/material.dart';\nimport 'package:flutter_test/flutter_test.dart';
 import 'package:hama_cs3_smart_generator/main.dart';
 
 void main() {
