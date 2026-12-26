@@ -1,7 +1,7 @@
 """Conservative domain hints from decompiled JSON model fields."""
 import unittest
 
-from analyzer.content_classifier import classify_signals
+from analyzer.content_classifier import _semantic_model_hints, classify_signals
 from analyzer.models import Confidence, ContentDomain
 
 
@@ -35,17 +35,12 @@ class SemanticDomainHintTests(unittest.TestCase):
         self.assertFalse(any("endpoint" in item.detail.lower() for item in findings))
 
     def test_non_architecture_signals_do_not_use_model_hints(self):
-        findings = classify_signals([{
-            "engine": "JADX",
+        hints = _semantic_model_hints({
             "kind": "jadx_symbol",
-            "confidence": "CONFIRMED",
-            "file": "sources/obfuscated/Unknown.java",
             "symbol": "obfuscated.Unknown",
             "text": "cat_name movie_id search_query",
-        }])
-        self.assertFalse(any(item.domain in {
-            ContentDomain.CATEGORIES, ContentDomain.MOVIES, ContentDomain.SEARCH
-        } for item in findings))
+        })
+        self.assertEqual(hints, [])
 
 
 if __name__ == "__main__":
