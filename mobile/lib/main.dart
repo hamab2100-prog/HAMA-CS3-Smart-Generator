@@ -6,7 +6,7 @@ import 'analyzer_api_client.dart';
 const gold = Color(0xFFD7B56D);
 const bg = Color(0xFF080A0F);
 const panel = Color(0xFF151923);
-const maxApkBytes = 350 * 1024 * 1024;
+const maxApkBytes = 250 * 1024 * 1024;
 
 void main() => runApp(const HamaApp());
 
@@ -121,7 +121,7 @@ class _UploadPageState extends State<UploadPage> {
     setState(() {
       file = picked.bytes != null && picked.size <= maxApkBytes ? picked : null;
       status = picked.bytes == null ? 'تعذرت قراءة الملف' :
-        picked.size > maxApkBytes ? 'حجم الملف يتجاوز 350 MB' : 'تم اختيار الملف بنجاح';
+        picked.size > maxApkBytes ? 'حجم الملف يتجاوز 250 MB' : 'تم اختيار الملف بنجاح';
     });
   }
 
@@ -245,7 +245,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
         final stage = state['stage']?.toString() ?? 'queued';
         final pct = (state['progress'] is num ? (state['progress'] as num).toDouble() : 0.0);
         setState(() {
-          analysis = (pct / 100).clamp(0.0, 1.0);
+          analysis = (pct / 100).clamp(0.0, 1.0).toDouble();
           analysisText = _stageText(stage, status);
           conversion = stage == 'contract_and_scaffold' ? .5 : (status == 'completed' ? 1 : 0);
           conversionText = stage == 'contract_and_scaffold'
