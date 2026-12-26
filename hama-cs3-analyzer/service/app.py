@@ -82,6 +82,16 @@ def update_job(job_id: str, **fields: Any) -> None:
         )
 
 
+def _worker_environment() -> dict[str, str]:
+    """Pass tool paths only; never expose API bearer allowlist to analyzer children."""
+    keys = ("PATH", "JAVA_HOME", "ANDROID_HOME", "ANDROID_SDK_ROOT", "LANG", "LC_ALL")
+    env = {key: os.environ[key] for key in keys if key in os.environ}
+    env["PYTHONPATH"] = str(ROOT)
+    env["HOME"] = "/tmp"
+    env["TMPDIR"] = "/tmp"
+    return env
+
+
 def run_job(job_id: str, workdir: Path, apk_path: Path) -> None:
     try:
         update_job(job_id, status="running", stage="static_analysis", progress=10)
@@ -89,8 +99,8 @@ def run_job(job_id: str, workdir: Path, apk_path: Path) -> None:
         out.mkdir()
         command = ["python", "-m", "analyzer.cli", "analyze-artifact",
                    str(apk_path), "--out-dir", str(out)]
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True,
-                                timeout=TIMEOUT, check=False)
+        result = subprocess.run(command, cwd=ROOT, env=_worker_environment(),
+                                capture_output=True, text=True, timeout=TIMEOUT, check=False)
         if result.returncode != 0:
             raise RuntimeError("ANALYSIS_FAILED: " + (result.stderr or result.stdout)[-1800:])
         report = out / "universal_analysis.json"
@@ -101,7 +111,7 @@ def run_job(job_id: str, workdir: Path, apk_path: Path) -> None:
         result = subprocess.run(
             ["python", "-m", "analyzer.cli", "generate-cs3", str(report),
              "--out-dir", str(generated)],
-            cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT, check=False,
+            cwd=ROOT, env=_worker_environment(), capture_output=True, text=True, timeout=TIMEOUT, check=False,
         )
         if result.returncode != 0:
             raise RuntimeError("GENERATION_FAILED: " + (result.stderr or result.stdout)[-1800:])
