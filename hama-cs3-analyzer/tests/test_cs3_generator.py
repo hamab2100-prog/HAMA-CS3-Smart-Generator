@@ -35,6 +35,8 @@ class BlueprintTests(unittest.TestCase):
         self.assertFalse(preflight["integration_ready"])
         self.assertEqual(preflight["status"], "BLOCKED")
         self.assertIn("OPERATION_MAPPING_MISSING:search", preflight["blockers"])
+        self.assertIn("PLAYBACK_ARCHITECTURE_NOT_CONFIRMED", preflight["blockers"])
+        self.assertIn("PLAYBACK_CAPABILITY_NOT_CLOUDSTREAM_READY", preflight["blockers"])
 
     def test_empty_fixture_is_blocked_and_does_not_invent_content(self):
         result = build_blueprint(empty_report())
