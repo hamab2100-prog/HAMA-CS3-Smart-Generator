@@ -80,4 +80,3 @@ void main() {
     expect(profile.registrationReferences, hasLength(1));
   });
 }
-}
