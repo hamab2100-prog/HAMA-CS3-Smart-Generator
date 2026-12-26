@@ -73,6 +73,9 @@ jobs:
       - name: Run generic Cloudstream plugin architecture tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_plugin_architecture -v
+      - name: Run CS3 archive and DEX compatibility validator tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_cs3_package_validator -v
       - name: Run synthetic CS3 runtime configuration tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_cs3_runtime -v
@@ -128,7 +131,10 @@ jobs:
           python - <<'PY'
           import json
           import zipfile
+          import sys
           from pathlib import Path
+          sys.path.insert(0, "hama-cs3-analyzer")
+          from analyzer.cs3_package_validator import validate_cs3_package
 
           outputs = []
           for root in (Path("out_cs3_synthetic"), Path("out_cs3_universal")):
@@ -150,6 +156,10 @@ jobs:
                       raise SystemExit(f"{artifact}: manifest fields missing: {missing}")
                   if not any(name.endswith(".class") for name in names) and not dex_files:
                       raise SystemExit(f"{artifact}: no executable classes found")
+                  validation = validate_cs3_package(artifact)
+                  if not validation["valid"]:
+                      raise SystemExit(f"{artifact}: CS3 structural validation failed: {validation['errors']}")
+                  print("CS3_STRUCTURE_VALIDATED:", json.dumps(validation))
                   dex = package.read(dex_files[0])
                   import struct
                   def uleb(data, offset):
