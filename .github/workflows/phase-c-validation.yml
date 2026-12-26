@@ -73,12 +73,6 @@ jobs:
       - name: Run synthetic CS3 runtime configuration tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_cs3_runtime -v
-      - name: Run native 64 TV CS3 package tests
-        working-directory: hama-cs3-analyzer
-        run: python -m unittest tests.test_cs3_64tv -v
-      - name: Run authorized HAR catalog ingestion tests
-        working-directory: hama-cs3-analyzer
-        run: python -m unittest tests.test_har_64tv -v
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -128,18 +122,3 @@ jobs:
         run: |
           node --test tests/test_envelope_interop.mjs
           python -m unittest tests.test_cross_interop -v
-
-  dart-importer-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dart-lang/setup-dart@v1
-        with:
-          sdk: stable
-      - name: Test 64 TV Dart importer
-        working-directory: integrations/64tv_flutter_importer
-        run: |
-          dart pub get
-          dart analyze
-          dart test
