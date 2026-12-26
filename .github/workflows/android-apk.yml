@@ -35,7 +35,8 @@ jobs:
           cache: true
       - name: Create Android project wrapper
         run: |
-          flutter create --platforms=android --org com.hama.cs3 mobile_build
+          flutter create --project-name hama_cs3_smart_generator --platforms=android --org com.hama.cs3 mobile_build
+          sed -i 's/android:label="hama_cs3_smart_generator"/android:label="HAMA CS3 Smart Generator"/' mobile_build/android/app/src/main/AndroidManifest.xml
           cp source/mobile/pubspec.yaml mobile_build/pubspec.yaml
           rm -rf mobile_build/lib mobile_build/test
           cp -R source/mobile/lib mobile_build/lib
