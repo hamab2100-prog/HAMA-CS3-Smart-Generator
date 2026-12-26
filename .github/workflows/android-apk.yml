@@ -37,6 +37,7 @@ jobs:
         with:
           channel: stable
           cache: true
+      - uses: gradle/actions/setup-gradle@v4
       - name: Create Android project wrapper
         run: |
           flutter create --project-name hama_cs3_smart_generator --platforms=android --org com.hama.cs3 mobile_build
@@ -65,7 +66,13 @@ jobs:
         run: flutter test
       - name: Build debug APK
         working-directory: mobile_build
-        run: flutter build apk --debug
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --no-pub; then exit 0; fi
+            echo "Debug build attempt ${attempt} failed; retrying after backoff."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -76,7 +83,13 @@ jobs:
       # release-mode APK for ordinary device installation/testing.
       - name: Build release APK
         working-directory: mobile_build
-        run: flutter build apk --release
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --release --no-pub; then exit 0; fi
+            echo "Release build attempt ${attempt} failed; retrying after backoff."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
