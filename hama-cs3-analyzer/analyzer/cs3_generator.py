@@ -11,6 +11,7 @@ from analyzer.cs3_blueprint import build_blueprint
 from analyzer.cs3_contract import build_integration_contract
 from analyzer.cs3_preflight import validate_integration_contract
 from analyzer.release_gate import evaluate_release_gate
+from analyzer.plugin_architecture import build_plugin_architecture
 
 def _slug(value: str) -> str:
     value = re.sub(r"[^A-Za-z0-9]+", "", value)
@@ -341,7 +342,9 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
     target.mkdir(parents=True, exist_ok=True)
     payload = build_blueprint(report).to_dict()
     contract = build_integration_contract(report)
+    architecture = build_plugin_architecture(report)
     _write_text_atomic(target / "cs3_blueprint.json", json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+    _write_text_atomic(target / "plugin_architecture.json", json.dumps(architecture, indent=2, ensure_ascii=False) + "\n")
     _write_text_atomic(target / "provider_contract.json", json.dumps(contract, indent=2, ensure_ascii=False) + "\n")
     preflight = validate_integration_contract(contract)
     _write_text_atomic(target / "integration_preflight.json", json.dumps(preflight, indent=2, ensure_ascii=False) + "\n")
@@ -349,7 +352,26 @@ def generate_cs3_package(report: dict[str, Any], output_dir: str | Path, plugin_
     generated = _plugin_files(label, _slug(label))
     package_name = f"dev.hama.generated.{_slug(label).lower()}"
     package_path = package_name.replace(".", "/")
-    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntimeEngine.kt"] = f"""package {package_name}
+    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/PluginArchitecture.kt"] = f\"\"\"package {package_name}
+
+/** Generic Cloudstream lifecycle and provider hook contract. */
+enum class ProviderHook {{ MAIN_PAGE, SEARCH, DETAILS, PLAYBACK_LINKS, SUPPORTED_TYPES }}
+
+data class ProviderArchitecture(
+    val entryPointBase: String = \"com.lagradost.cloudstream3.plugins.Plugin\",
+    val providerBase: String = \"com.lagradost.cloudstream3.MainAPI\",
+    val registrationMethod: String = \"registerMainAPI\",
+    val hooks: Set<ProviderHook> = ProviderHook.values().toSet()
+)
+
+/** Runtime integration remains evidence-gated; this contract does not invent app behavior. */
+object GeneratedProviderArchitecture {{
+    val contract = ProviderArchitecture()
+    const val runtimeReady = false
+    const val evidencePolicy = \"Only confirmed app-specific evidence can enable runtime adapters.\"
+}}
+\"\"\"
+    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntimeEngine.kt"] = f\"\"\"package {package_name}
 
 import org.json.JSONObject
 import java.net.URI
@@ -482,7 +504,8 @@ class ProviderRuntimeEngine(
         "Requires JDK 17, Android SDK, and Gradle 8.9.",
         "Build command: gradle --no-daemon :GeneratedProvider:assembleRelease", "",
         "This creates a Cloudstream provider module package.", "",
-        "provider_contract.json preserves evidence and lists the app-specific mappings still required.", "",
+        "provider_contract.json preserves evidence and lists the app-specific mappings still required.",
+        "plugin_architecture.json records the generic Plugin -> MainAPI -> operation engine contract.", "",
         "Runtime limitations:",
         "- Search, home, categories, details, episodes, playback, and subtitle hooks are wired to the typed backend boundary.",
         "- The generated plugin registers no backend by default; content methods remain inert until an evidence-backed backend is injected.",
@@ -498,7 +521,7 @@ class ProviderRuntimeEngine(
     _write_text_atomic(target / "README.md", "\n".join(readme))
     manifest_entries = []
     manifest_paths = sorted(
-        [target / "cs3_blueprint.json", target / "provider_contract.json",
+        [target / "cs3_blueprint.json", target / "plugin_architecture.json", target / "provider_contract.json",
          target / "integration_preflight.json", target / "README.md"]
         + [target / relative_path for relative_path in generated]
     )
