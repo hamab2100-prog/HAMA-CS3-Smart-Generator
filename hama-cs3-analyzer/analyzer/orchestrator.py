@@ -43,6 +43,33 @@ _STAGE_WEIGHTS = {
 }
 
 
+def _build_evidence_completeness(content_summary: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Summarize discovered application-domain evidence separately from pipeline completion."""
+    tracked_domains = (
+        "LIVE_TV", "CHANNELS", "CATEGORIES", "MOVIES",
+        "SERIES", "EPISODES", "SEARCH", "DETAILS",
+    )
+    statuses = {
+        domain: str((content_summary.get(domain) or {}).get("status", "UNKNOWN")).upper()
+        for domain in tracked_domains
+    }
+    confirmed = sum(status == "CONFIRMED" for status in statuses.values())
+    inferred = sum(status == "INFERRED" for status in statuses.values())
+    unknown = len(tracked_domains) - confirmed - inferred
+    return {
+        "tracked_domain_count": len(tracked_domains),
+        "confirmed_domain_count": confirmed,
+        "inferred_domain_count": inferred,
+        "unknown_domain_count": unknown,
+        "confirmed_domain_coverage_pct": round(confirmed / len(tracked_domains) * 100.0, 1),
+        "domain_statuses": statuses,
+        "interpretation": (
+            "Application feature evidence is independent of pipeline stage completion; "
+            "INFERRED and UNKNOWN domains are not confirmed provider operations."
+        ),
+    }
+
+
 class AdaptiveApkOrchestrator:
     """Executes:
     1. Initial Triage (ZIP Analyzer — always runs first)
@@ -295,6 +322,7 @@ class AdaptiveApkOrchestrator:
             total_w = sum(_STAGE_WEIGHTS.values())
             coverage_pct = round((earned / total_w) * 100.0, 1)
 
+            evidence_completeness = _build_evidence_completeness(content_summary)
             coverage = CoverageMetrics(
                 completed_stages=completed_stages,
                 incomplete_stages=incomplete_stages,
@@ -303,6 +331,7 @@ class AdaptiveApkOrchestrator:
                 failed_engines=failed,
                 coverage_pct=coverage_pct,
                 formula="sum(weight(stage) for stage in completed_stages) / 100.0 * 100",
+                evidence_completeness=evidence_completeness,
             )
 
             if unavailable:
