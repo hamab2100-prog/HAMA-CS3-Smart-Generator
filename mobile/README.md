@@ -1,28 +1,41 @@
 # HAMA CS3 Smart Generator — Android
 
-Flutter Android client with a black-and-gold interface and separate upload, analysis, and result screens.
+Flutter Android client with the approved black-and-gold interface and separate upload, analysis, and download screens.
 
-## Implemented local engines
+## Current client workflow
 
-- APK ZIP integrity validation and archive inventory.
-- Multi-DEX discovery and bounds-checked DEX identifier parsing.
-- DEX string, type, class, superclass, and method-symbol extraction.
-- Android binary XML manifest decoding for package/version, permissions, application label, and activity names.
-- Technology-family and content-domain indicators, explicitly labelled as static-analysis leads.
-- SHA-256 source fingerprint and a structured evidence report.
+1. The user enters the HTTPS address of a separately deployed HAMA Analyzer API and a per-user Bearer token.
+2. The selected APK is uploaded to `POST /v1/jobs`.
+3. The app polls `GET /v1/jobs/{id}` and displays the server's persisted job stage and progress.
+4. On completion, the app downloads the analyzer report and the generated source-project preparation ZIP.
+5. The client never presents the preparation ZIP as an installable `.cs3` plugin.
 
-## Generator status
+No server address or secret is embedded in the Android package. The service must be deployed and configured with a token allowlist before this client can analyze files. The API is not deployed by the repository CI workflow.
 
-The Python analyzer and Cloudstream generator are maintained in `hama-cs3-analyzer/`. CI builds synthetic Cloudstream projects, packages `.cs3` files, and validates the manifest and DEX class hierarchy.
+## Backend contract
 
-The Android client is not yet connected to that Python generation pipeline. Its current downloadable result is an analysis-evidence ZIP, not an installable `.cs3` plugin.
+See `hama-cs3-analyzer/service/README.md` for the FastAPI service, Docker image, restricted Docker Compose profile, authentication, and deployment requirements.
 
-## Evidence and safety boundaries
+The API runs the existing Python CLI:
+- `analyzer.cli analyze-artifact`
+- `analyzer.cli generate-cs3`
 
-Static strings, class names, and inheritance are not proof of live API behavior. Endpoints, request mappings, authentication/session logic, and playback resolution must be confirmed from authorized evidence before a provider runtime can be enabled. The generator must not invent service URLs, credentials, signatures, or stream addresses.
+Job progress changes only when the corresponding server-side stage completes. Upload, queue, analysis, generation, and download failures are surfaced rather than converted into a success state.
 
-A successful Android build or synthetic CS3 build proves compilation and archive structure only; it does not prove that an app-specific provider works in Cloudstream.
+## Static analysis and generation boundary
 
-## Android build acceptance boundary
+The Python analyzer statically inspects supported artifacts; it never executes an uploaded APK. For Android APKs it uses the adaptive analyzer and any available AAPT2, Androguard, Apktool, and JADX engines. Missing engines are reported as unavailable.
 
-The Android CI build must verify Dart analysis, Flutter tests, and debug/release APK compilation. Passing that build verifies the mobile client only. It does not connect the client to the Python analyzer, generate a real app-specific Provider, or validate a CS3 plugin inside Cloudstream.
+The generator currently creates a Cloudstream Kotlin/Gradle source scaffold and an evidence contract. It does **not** produce an app-specific working plugin when API operations, authentication/session behavior, and playback mapping are unconfirmed. The API returns a ZIP explicitly labelled as a source scaffold, not a `.cs3` file.
+
+## Acceptance boundary
+
+Passing Flutter analysis/tests/build proves the Android client compiles. Passing Python tests and Docker build proves the API and analyzer packaging. Neither proves that a particular app's provider works. Real acceptance still requires:
+- a real authorized target APK analyzed by the deployed service;
+- verified operation and playback data-flow evidence;
+- app-specific provider implementation;
+- successful Kotlin/Gradle compilation and DEX packaging;
+- structural validation of the resulting CS3 archive;
+- installation and playback acceptance in Cloudstream.
+
+Do not embed tokens in the repository, mobile source, build arguments, or screenshots.
