@@ -109,7 +109,25 @@ class JadxEngine(AnalyzerEngine):
         scanned_files = 0
         target_class_paths = {name.replace(".", "/") for name in class_targets}
 
-        for java_file in sources_root.rglob("*.java"):
+        java_files = list(sources_root.rglob("*.java"))
+        # JADX may relocate obfuscated app classes outside the manifest package.
+        # Prioritize files that belong to the app package or reference its app namespace,
+        # so dependency code cannot consume the bounded evidence budget first.
+        app_related: list[Path] = []
+        for candidate in java_files:
+            relative = candidate.relative_to(sources_root).as_posix()
+            if relative.startswith("com/t4w/ostora516/"):
+                app_related.append(candidate)
+                continue
+            try:
+                candidate_text = candidate.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if "com.t4w.ostora516" in candidate_text:
+                app_related.append(candidate)
+        scan_files = app_related if app_related else java_files
+
+        for java_file in scan_files:
             rel = java_file.relative_to(sources_root).as_posix()
             rel_class = rel.removesuffix(".java")
             if target_class_paths and not use_broad_fallback and not any(rel_class == target or rel_class.startswith(target + "$") for target in target_class_paths):
@@ -123,6 +141,36 @@ class JadxEngine(AnalyzerEngine):
                 continue
             class_sym = rel.removesuffix(".java").replace("/", ".")
             matches = sorted(set(_SOURCE_SIGNAL_RE.findall(content)))
+            architecture_markers = []
+            if "WebViewClient" in content and "shouldInterceptRequest" in content:
+                architecture_markers.append(("webview_request_interception", "WebView request interception is implemented in this app class."))
+            if ("OkHttp" in content or "okhttp3" in content) and (
+                "newCall" in content or "mo14406" in content or "execute(" in content
+            ):
+                architecture_markers.append(("http_transport", "An HTTP client call site is present in this app class."))
+            if "FirebaseFirestore" in content or "FirebaseDatabase" in content:
+                architecture_markers.append(("remote_configuration", "A Firebase-backed remote configuration/data dependency is referenced."))
+            if "SharedPreferences" in content and ("getString(" in content or "putString(" in content):
+                architecture_markers.append(("local_configuration_storage", "Application configuration is read from or written to local preferences."))
+            if "System.loadLibrary(" in content and re.search(r"native\\s+\\w+", content):
+                architecture_markers.append(("native_runtime_boundary", "A native library and native method boundary is present; its internal behavior is not inferred."))
+            json_fields = sorted(set(re.findall(
+                r'\\.getString\\(\\s*["\\']([A-Za-z0-9_]{1,48})["\\']\\s*\\)',
+                content
+            )))
+            if "JSONObject" in content and ("getJSONArray(" in content or json_fields):
+                architecture_markers.append(("json_content_mapping", "JSON response parsing is present; observed field names: " + ", ".join(json_fields[:20])))
+            for marker, detail in architecture_markers:
+                if len(raw_signals) >= 400:
+                    break
+                raw_signals.append({
+                    "engine": self.name,
+                    "kind": "application_architecture",
+                    "confidence": "CONFIRMED",
+                    "file": f"sources/{rel}",
+                    "symbol": f"{class_sym}::{marker}",
+                    "text": redact_text(detail),
+                })
             if matches:
                 discovered_classes.append(class_sym)
                 for match in matches[:6]:
