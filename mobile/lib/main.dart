@@ -139,8 +139,7 @@ class _HomeScreenState extends State<HomeScreen>
 
       final signals = <String>{};
       for (final dex in dexFiles) {
-        final raw = dex.content;
-        if (raw is! List<int>) continue;
+        final raw = dex.content as List<int>;
         final text = latin1.decode(raw, allowInvalid: true).toLowerCase();
         if (text.contains('movie') || text.contains('film')) {
           signals.add('مؤشرات أقسام أفلام');
