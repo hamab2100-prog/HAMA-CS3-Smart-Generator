@@ -4,7 +4,7 @@ import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'apk_binary_inspector.dart';
+import 'apk_analysis_engine.dart';
 
 const gold = Color(0xFFD7B56D);
 const bg = Color(0xFF080A0F);
@@ -210,54 +210,21 @@ class _AnalysisPageState extends State<AnalysisPage> {
     setState(() { busy = true; analysis = .02; analysisText = 'التحقق من ملف APK'; });
     try {
       if (bytes.length > maxApkBytes) throw StateError('حجم الملف أكبر من 350 MB');
-      final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-      final files = archive.files.where((e) => e.isFile).toList();
-      setState(() { analysis = .25; analysisText = 'اكتمل فحص بنية الأرشيف'; });
-      final dex = files.where((e) => RegExp(r'(^|/)classes\d*\.dex$').hasMatch(e.name)).toList();
-      setState(() { analysis = .48; analysisText = 'اكتمل تعداد ملفات DEX'; });
-      final resources = files.where((e) => e.name.startsWith('res/')).length;
-      final assets = files.where((e) => e.name.startsWith('assets/')).length;
-      final libs = files.where((e) => e.name.startsWith('lib/')).length;
-      final manifest = files.any((e) => e.name == 'AndroidManifest.xml');
-      setState(() { analysis = .68; analysisText = 'اكتمل فحص الموارد والمكتبات'; });
-      final signals = <String>{};
-      var totalDexStrings = 0;
-      var totalDexClasses = 0;
-      final detectedTechnologies = <String>{};
-      for (final item in dex) {
-        final inspection = AndroidDexInspector.inspect(
-          Uint8List.fromList(item.content as List<int>),
-        );
-        totalDexStrings += inspection.stringCount;
-        totalDexClasses += inspection.classCount;
-        final corpus = inspection.strings.join(' ').toLowerCase();
-        if (corpus.contains('movie') || corpus.contains('film')) signals.add('مؤشرات أقسام أفلام');
-        if (corpus.contains('series') || corpus.contains('episode')) signals.add('مؤشرات أقسام مسلسلات');
-        if (corpus.contains('channel') || corpus.contains('live tv')) signals.add('مؤشرات بث مباشر');
-        if (corpus.contains('search')) signals.add('مؤشرات وظيفة البحث');
-        if (corpus.contains('okhttp')) detectedTechnologies.add('OkHttp');
-        if (corpus.contains('retrofit')) detectedTechnologies.add('Retrofit');
-        if (corpus.contains('grpc')) detectedTechnologies.add('gRPC');
-        if (corpus.contains('firebase')) detectedTechnologies.add('Firebase');
-        if (corpus.contains('androidx.compose')) detectedTechnologies.add('Jetpack Compose');
-        if (corpus.contains('flutter')) detectedTechnologies.add('Flutter');
-        if (corpus.contains('reactnative') || corpus.contains('com.facebook.react')) detectedTechnologies.add('React Native');
-        if (corpus.contains('unityplayer') || corpus.contains('com.unity3d')) detectedTechnologies.add('Unity');
-        if (corpus.contains('android.webkit') || corpus.contains('webview')) detectedTechnologies.add('WebView');
-        if (corpus.contains('kotlin.jvm')) detectedTechnologies.add('Kotlin');
-      }
-      signals.add('سلاسل DEX المقروءة: $totalDexStrings');
-      signals.add('تعريفات الأصناف في DEX: $totalDexClasses');
-      if (detectedTechnologies.isNotEmpty) {
-        signals.add('مؤشرات تقنيات: ${detectedTechnologies.toList()..sort()}');
-      }
-      setState(() { analysis = .88; analysisText = 'اكتمل استخراج المؤشرات'; });
-      final result = ApkReport(fileName: widget.file.name,
+      setState(() { analysis = .18; analysisText = 'فحص بنية APK وملفات DEX'; });
+      final inspection = ApkAnalysisEngine.inspect(bytes);
+      setState(() { analysis = .88; analysisText = 'اكتمل تشغيل محركات التحليل البنيوي'; });
+      final result = ApkReport(
+        fileName: widget.file.name,
         size: (bytes.length / 1048576).toStringAsFixed(2) + ' MB',
-        sha: sha256.convert(bytes).toString(), entries: files.length,
-        dex: dex.map((e) => e.name).toList(), resources: resources,
-        assets: assets, nativeLibs: libs, manifest: manifest,
-        signals: signals.toList()..sort());
+        sha: sha256.convert(bytes).toString(),
+        entries: inspection.entryCount,
+        dex: inspection.dexFiles,
+        resources: inspection.resources,
+        assets: inspection.assets,
+        nativeLibs: inspection.nativeLibraries,
+        manifest: inspection.hasManifest,
+        signals: inspection.signals,
+      );
       if (!mounted) return;
       setState(() { report = result; analysis = 1; analysisText = 'اكتمل الفحص البنيوي الأولي'; busy = false; });
       await prepareEvidence(result);
