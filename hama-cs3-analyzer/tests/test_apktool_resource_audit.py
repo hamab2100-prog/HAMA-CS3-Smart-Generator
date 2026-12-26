@@ -47,6 +47,10 @@ def test_resource_audit_ignores_layout_ids_and_embedded_license_urls(tmp_path):
         </resources>''',
         encoding="utf-8",
     )
+    (ids / "strings.xml").write_text(
+        '''<resources><string name="action_website">Open website</string></resources>''',
+        encoding="utf-8",
+    )
     layout = tmp_path / "res" / "layout"
     layout.mkdir(parents=True)
     (layout / "mtrl_search_view.xml").write_text(
