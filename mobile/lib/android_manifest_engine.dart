@@ -189,7 +189,7 @@ class AndroidManifestEngine {
 
   static int _length8Size(int first) => (first & 0x80) == 0 ? 1 : 2;
   static int _skipLength8(List<int> bytes, int offset, int end) {
-    final length = _readLength8(bytes, offset, end);
+    _readLength8(bytes, offset, end);
     return offset + _length8Size(bytes[offset]);
   }
 
