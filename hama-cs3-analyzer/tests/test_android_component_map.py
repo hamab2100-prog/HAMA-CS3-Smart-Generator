@@ -39,5 +39,5 @@ class AndroidComponentMapTests(unittest.TestCase):
         self.assertEqual("STATIC_ONLY", result["analysis_boundary"])
 
 
-if __ __name__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
