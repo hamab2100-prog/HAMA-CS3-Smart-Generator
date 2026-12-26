@@ -81,6 +81,62 @@ class DexStaticEngine {
   }
 }
 
+
+/// Detects Cloudstream's structural plugin contract from DEX class definitions.
+/// It reports declarations only; it does not infer endpoint or playback behavior.
+class CloudstreamStructureProfile {
+  const CloudstreamStructureProfile({
+    required this.pluginEntryClasses,
+    required this.providerClasses,
+    required this.providerHooks,
+    required this.registrationReferences,
+  });
+  final List<String> pluginEntryClasses;
+  final List<String> providerClasses;
+  final Map<String, List<String>> providerHooks;
+  final List<String> registrationReferences;
+
+  bool get hasPluginEntry => pluginEntryClasses.isNotEmpty;
+  bool get hasMainApiProvider => providerClasses.isNotEmpty;
+}
+
+class CloudstreamStructureEngine {
+  static const _pluginBase = 'Lcom/lagradost/cloudstream3/plugins/Plugin;';
+  static const _mainApiBase = 'Lcom/lagradost/cloudstream3/MainAPI;';
+  static const _hooks = {
+    'getMainPage', 'search', 'load', 'loadLinks', 'getSupportedTypes',
+    'getMainUrl', 'getName',
+  };
+
+  static CloudstreamStructureProfile inspect(DexStaticEvidence dex) {
+    final plugins = <String>[];
+    final providers = <String>[];
+    final hooks = <String, List<String>>{};
+    for (var i = 0; i < dex.classDescriptors.length; i++) {
+      final name = dex.classDescriptors[i];
+      final parent = dex.superDescriptors[i];
+      if (parent == _pluginBase) plugins.add(name);
+      if (parent == _mainApiBase) {
+        providers.add(name);
+        final declared = dex.declaredMethodSymbols
+            .where((symbol) => symbol.startsWith('$name->'))
+            .map((symbol) => symbol.substring(name.length + 2))
+            .toSet();
+        hooks[name] = _hooks.where(declared.contains).toList()..sort();
+      }
+    }
+    return CloudstreamStructureProfile(
+      pluginEntryClasses: List.unmodifiable(plugins),
+      providerClasses: List.unmodifiable(providers),
+      providerHooks: Map.unmodifiable(hooks),
+      registrationReferences: List.unmodifiable(
+        dex.methodSymbols.where((symbol) =>
+          symbol == 'Lcom/lagradost/cloudstream3/plugins/Plugin;->registerMainAPI'),
+      ),
+    );
+  }
+}
+
 /// Engine 3: identifies broad technology-family indicators, not runtime behavior.
 class TechnologySignatureEngine {
   static List<String> detect(String corpus) {
@@ -143,6 +199,7 @@ class ApkInspection {
     required this.applicationLabel,
     required this.permissions,
     required this.activities,
+    required this.cloudstreamProfile,
   });
   final int entryCount;
   final List<String> dexFiles;
@@ -159,6 +216,7 @@ class ApkInspection {
   final String? applicationLabel;
   final List<String> permissions;
   final List<String> activities;
+  final CloudstreamStructureProfile cloudstreamProfile;
 }
 
 /// Orchestrates the independent engines in a deterministic offline pipeline.
@@ -179,6 +237,7 @@ class ApkAnalysisEngine {
         manifestDecodeFailed = true;
       }
     }
+    final cloudstreamProfile = CloudstreamStructureEngine.inspect(dex);
     final corpus = dex.strings.join(' ').toLowerCase();
     final technologies = TechnologySignatureEngine.detect(corpus);
     final capabilities = ContentCapabilityEngine.detect(corpus);
@@ -199,6 +258,12 @@ class ApkAnalysisEngine {
       if (methodNames.any((symbol) => symbol.endsWith('->$hook'))) {
         signals.add('دالة معلنة تحمل اسم Cloudstream: $hook');
       }
+    }
+    if (cloudstreamProfile.hasPluginEntry) {
+      signals.add('تم العثور على صنف يرث من Cloudstream Plugin');
+    }
+    if (cloudstreamProfile.hasMainApiProvider) {
+      signals.add('تم العثور على Provider يرث من Cloudstream MainAPI');
     }
     if (manifestDecodeFailed) {
       signals.add('تعذر فك AndroidManifest binary XML');
@@ -224,6 +289,7 @@ class ApkAnalysisEngine {
       applicationLabel: manifest?.applicationLabel,
       permissions: manifest?.permissions ?? const [],
       activities: manifest?.activities ?? const [],
+      cloudstreamProfile: cloudstreamProfile,
     );
   }
 }
