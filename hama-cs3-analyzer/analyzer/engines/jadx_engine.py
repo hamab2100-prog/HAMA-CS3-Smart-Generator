@@ -153,7 +153,7 @@ class JadxEngine(AnalyzerEngine):
             if "System.loadLibrary(" in content and re.search(r"native\s+\w+", content):
                 architecture_markers.append(("native_runtime_boundary", "A native library and native method boundary is present; its internal behavior is not inferred.", "System.loadLibrary"))
             json_fields = sorted(set(re.findall(
-                r"\\.getString\\(\\s*['\\"]([A-Za-z0-9_]{1,48})['\\"]\\s*\\)",
+                r"\.getString\(\s*['\"]([A-Za-z0-9_]{1,48})['\"]\s*\)",
                 content
             )))
             if "JSONObject" in content and ("getJSONArray(" in content or json_fields):
