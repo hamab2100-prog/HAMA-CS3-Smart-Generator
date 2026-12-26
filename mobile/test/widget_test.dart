@@ -17,5 +17,12 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('نتائج التحليل'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('تجهيز مشروع الإضافة CS3'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('تجهيز مشروع الإضافة CS3'), findsOneWidget);
   });
 }
