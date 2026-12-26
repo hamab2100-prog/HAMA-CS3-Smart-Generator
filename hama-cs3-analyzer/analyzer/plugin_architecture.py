@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from analyzer.playback_architecture import build_playback_architecture
+
 SCHEMA = "hama.cs3.plugin-architecture/v1"
 
 ENTRY_POINT = {
@@ -49,6 +51,7 @@ def build_plugin_architecture(report: dict[str, Any]) -> dict[str, Any]:
     """Describe the generic plugin shape without copying app-specific secrets or endpoints."""
     apk = report.get("apk") if isinstance(report, dict) else {}
     findings = report.get("findings", []) if isinstance(report, dict) else []
+    playback_architecture = build_playback_architecture(report)
     architecture_findings = [
         item for item in findings
         if isinstance(item, dict)
@@ -83,6 +86,7 @@ def build_plugin_architecture(report: dict[str, Any]) -> dict[str, Any]:
         "content_types": list(CONTENT_TYPES),
         "data_models": list(DATA_MODELS),
         "observed_application_architecture": observed_architecture,
+        "playback_architecture": playback_architecture,
         "engines": [dict(item) for item in ENGINES],
         "runtime_requirements": {
             "network_operations": "CONFIRMED_EVIDENCE_ONLY",
