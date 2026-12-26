@@ -184,6 +184,10 @@ class AndroidDexInspector {
       final instanceFields = readUleb(cursor); cursor = _advanceUleb(data, cursor);
       final directMethods = readUleb(cursor); cursor = _advanceUleb(data, cursor);
       final virtualMethods = readUleb(cursor); cursor = _advanceUleb(data, cursor);
+      if (staticFields + instanceFields > 2000000 ||
+          directMethods + virtualMethods > methodCount) {
+        throw const FormatException('DEX class_data item count is invalid');
+      }
 
       for (var i = 0; i < staticFields + instanceFields; i++) {
         readUleb(cursor); cursor = _advanceUleb(data, cursor);
