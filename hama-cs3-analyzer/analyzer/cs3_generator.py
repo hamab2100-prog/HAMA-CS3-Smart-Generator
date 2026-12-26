@@ -371,7 +371,7 @@ object GeneratedProviderArchitecture {{
     const val evidencePolicy = "Only confirmed app-specific evidence can enable runtime adapters."
 }}
 """
-    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntimeEngine.kt"] = f\"\"\"package {package_name}
+    generated[f"GeneratedProvider/src/main/kotlin/{package_path}/ProviderRuntimeEngine.kt"] = f"""package {package_name}
 
 import org.json.JSONObject
 import java.net.URI
