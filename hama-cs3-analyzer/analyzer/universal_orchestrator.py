@@ -5,6 +5,7 @@ from dataclasses import asdict
 from typing import Any
 
 from analyzer.artifact_detection import describe_artifact
+from analyzer.android_architecture import build_android_architecture_profile
 from analyzer.evidence_correlation import correlate_findings
 from analyzer.protocol_adapters import ProtocolAdapterRegistry
 from analyzer.operation_contracts import synthesize_operation_contracts
@@ -123,6 +124,10 @@ class UniversalAnalysisOrchestrator:
             source_report = getattr(adapter, "last_report", None)
             if isinstance(source_report, dict):
                 report["source_report"] = source_report
+                if artifact.kind.value == "ANDROID_APK":
+                    report["android_architecture_profile"] = (
+                        build_android_architecture_profile(source_report)
+                    )
                 break
         if not report["findings"]:
             report["limitations"].append(
