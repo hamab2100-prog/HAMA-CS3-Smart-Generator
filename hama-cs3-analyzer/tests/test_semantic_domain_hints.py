@@ -34,6 +34,41 @@ class SemanticDomainHintTests(unittest.TestCase):
         self.assertEqual(by_domain[ContentDomain.DETAILS], Confidence.INFERRED)
         self.assertFalse(any("endpoint" in item.detail.lower() for item in findings))
 
+    def test_generic_player_field_does_not_confirm_playback(self):
+        findings = classify_signals([{
+            "engine": "JADX",
+            "kind": "application_architecture",
+            "confidence": "CONFIRMED",
+            "file": "sources/p000/MediaDto.java",
+            "symbol": "p000.MediaDto::json_content_mapping",
+            "text": "JSON response parsing is present; observed field names: id, name, player, source, url",
+        }])
+        self.assertTrue(any(item.domain == ContentDomain.DATA_MODEL for item in findings))
+        self.assertFalse(any(item.domain == ContentDomain.PLAYBACK for item in findings))
+
+    def test_generic_channel_field_does_not_confirm_channel_domain(self):
+        findings = classify_signals([{
+            "engine": "JADX",
+            "kind": "application_architecture",
+            "confidence": "CONFIRMED",
+            "file": "sources/p000/SportsDto.java",
+            "symbol": "p000.SportsDto::json_content_mapping",
+            "text": "JSON response parsing is present; observed field names: announcer, channel, competition, score",
+        }])
+        self.assertFalse(any(item.domain == ContentDomain.CHANNELS for item in findings))
+
+    def test_precise_channel_model_fields_are_inferred_not_confirmed(self):
+        findings = classify_signals([{
+            "engine": "JADX",
+            "kind": "application_architecture",
+            "confidence": "CONFIRMED",
+            "file": "sources/p000/ChannelDto.java",
+            "symbol": "p000.ChannelDto::json_content_mapping",
+            "text": "JSON response parsing is present; observed field names: channel_id, channel_name",
+        }])
+        channel = next(item for item in findings if item.domain == ContentDomain.CHANNELS)
+        self.assertEqual(channel.confidence, Confidence.INFERRED)
+
     def test_non_architecture_signals_do_not_use_model_hints(self):
         hints = _semantic_model_hints({
             "kind": "jadx_symbol",
