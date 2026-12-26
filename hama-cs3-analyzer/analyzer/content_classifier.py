@@ -74,6 +74,9 @@ def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
     if kind == "webview_media_handoff_candidate":
         # A narrow WebView interception pattern remains an inferred candidate.
         return [ContentDomain.PLAYBACK]
+    if kind == "custom_player_handoff_candidate":
+        # A linked native decoder pipeline remains an inferred candidate.
+        return [ContentDomain.PLAYBACK]
     if kind == "manifest":
         return [ContentDomain.MANIFEST]
     if kind == "native" or (
