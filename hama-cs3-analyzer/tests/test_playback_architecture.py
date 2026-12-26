@@ -37,6 +37,35 @@ class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
         source = "String name = \"ExoPlayer\";"
         self.assertFalse(_external_media_intent_candidate(source))
 
+    def test_webview_media_interception_requires_all_linked_signals(self):
+        from analyzer.engines.jadx_engine import _webview_media_candidate
+        source = """
+            class MediaBridge extends WebViewClient {
+                public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                    return new WebResourceResponse("video/mp4", "UTF-8", stream);
+                }
+            }
+        """
+        self.assertTrue(_webview_media_candidate(source))
+
+    def test_webview_without_media_interception_is_not_a_candidate(self):
+        from analyzer.engines.jadx_engine import _webview_media_candidate
+        source = """
+            WebView web = new WebView(context);
+            web.loadUrl(pageUrl);
+        """
+        self.assertFalse(_webview_media_candidate(source))
+
+    def test_media_mime_without_webresource_response_is_not_a_candidate(self):
+        from analyzer.engines.jadx_engine import _webview_media_candidate
+        source = """
+            class Page extends WebViewClient {
+                public boolean shouldInterceptRequest(WebView view, WebResourceRequest request) { return false; }
+                String mime = "video/mp4";
+            }
+        """
+        self.assertFalse(_webview_media_candidate(source))
+
 
 class PlaybackArchitectureProfileTests(unittest.TestCase):
     def test_external_handoff_is_only_a_candidate_and_capability_stays_unknown(self):
