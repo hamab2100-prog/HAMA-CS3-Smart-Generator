@@ -117,6 +117,48 @@ jobs:
         run: |
           gradle --no-daemon -p out_cs3_synthetic :GeneratedProvider:assembleRelease
           gradle --no-daemon -p out_cs3_universal :GeneratedProvider:assembleRelease
+      - name: Package synthetic Cloudstream CS3 files
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -p out_cs3_synthetic make
+          gradle --no-daemon -p out_cs3_universal make
+          python - <<'PY'
+          import json
+          import zipfile
+          from pathlib import Path
+
+          outputs = []
+          for root in (Path("out_cs3_synthetic"), Path("out_cs3_universal")):
+              candidates = sorted((root / "GeneratedProvider" / "build").glob("*.cs3"))
+              if len(candidates) != 1:
+                  raise SystemExit(f"Expected exactly one .cs3 under {root}, found {len(candidates)}")
+              artifact = candidates[0]
+              with zipfile.ZipFile(artifact) as package:
+                  names = set(package.namelist())
+                  if "manifest.json" not in names:
+                      raise SystemExit(f"{artifact}: manifest.json missing")
+                  dex_files = [name for name in names if name.startswith("classes") and name.endswith(".dex")]
+                  if not dex_files:
+                      raise SystemExit(f"{artifact}: no DEX bytecode found")
+                  manifest = json.loads(package.read("manifest.json"))
+                  required = ("name", "version", "pluginClassName")
+                  missing = [key for key in required if not manifest.get(key)]
+                  if missing:
+                      raise SystemExit(f"{artifact}: manifest fields missing: {missing}")
+                  if not any(name.endswith(".class") for name in names) and not dex_files:
+                      raise SystemExit(f"{artifact}: no executable classes found")
+              outputs.append({"path": str(artifact), "bytes": artifact.stat().st_size,
+                              "dex_files": dex_files, "manifest": manifest})
+          print(json.dumps(outputs, indent=2))
+          PY
+      - name: Upload synthetic CS3 validation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: HAMA-CS3-Synthetic-Installable-Scaffolds
+          path: |
+            out_cs3_synthetic/GeneratedProvider/build/*.cs3
+            out_cs3_universal/GeneratedProvider/build/*.cs3
+          if-no-files-found: error
       - name: Run cryptographic envelope interoperability tests
         working-directory: hama-cs3-analyzer
         run: |
