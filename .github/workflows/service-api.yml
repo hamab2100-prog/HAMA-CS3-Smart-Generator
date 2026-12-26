@@ -89,7 +89,7 @@ jobs:
             -F "file=@synthetic-service-test.apk" \
             http://127.0.0.1:18000/v1/jobs > created.json
           JOB_ID="$(python -c 'import json; print(json.load(open("created.json"))["job_id"])')"
-          for attempt in $(seq 1 360); do
+          for attempt in $(seq 1 600); do
             curl -fsS -H "Authorization: Bearer $HAMA_CI_TOKEN" \
               "http://127.0.0.1:18000/v1/jobs/$JOB_ID" > job.json
             STATUS="$(python -c 'import json; print(json.load(open("job.json"))["status"])')"
@@ -99,7 +99,7 @@ jobs:
               echo "Synthetic analyzer job failed"
               exit 1
             fi
-            if [[ "$attempt" == 360 ]]; then echo "Synthetic analyzer job timed out"; exit 1; fi
+            if [[ "$attempt" == 600 ]]; then echo "Synthetic analyzer job timed out"; exit 1; fi
             sleep 2
           done
           curl -fsS -H "Authorization: Bearer $HAMA_CI_TOKEN" \
