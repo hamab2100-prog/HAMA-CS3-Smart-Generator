@@ -1,10 +1,14 @@
 """Regression tests for explicit OkHttp transport call-site evidence."""
 import unittest
 
-from analyzer.engines.jadx_engine import _has_explicit_okhttp_transport_callsite
+from analyzer.engines.jadx_engine import _has_explicit_okhttp_transport_callsite, _source_line_number
 
 
 class JadxTransportEvidenceTests(unittest.TestCase):
+    def test_symbol_line_number_uses_real_newlines(self):
+        source = "first line\nsecond line\nneedle"
+        self.assertEqual(_source_line_number(source, source.index("needle")), 3)
+
     def test_new_call_is_explicit_transport_evidence(self):
         source = """
             import okhttp3.OkHttpClient;
