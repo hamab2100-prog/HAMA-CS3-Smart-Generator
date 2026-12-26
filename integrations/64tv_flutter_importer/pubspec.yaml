@@ -1,0 +1,11 @@
+name: hama_64tv_cs3_importer
+description: Safe Dart importer for declarative HAMA 64 TV CS3 packages.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+dependencies:
+  archive: ^4.0.2
+  crypto: ^3.0.6
+dev_dependencies:
+  test: ^1.25.8
