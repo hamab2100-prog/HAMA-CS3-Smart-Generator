@@ -22,7 +22,7 @@ void main() {
     final archive = Archive()
       ..addFile(ArchiveFile('AndroidManifest.xml', 4, <int>[1, 2, 3, 4]))
       ..addFile(ArchiveFile('classes.dex', 7, <int>[109, 111, 118, 105, 101, 115, 0]));
-    final bytes = Uint8List.fromList(ZipEncoder().encode(archive)!);
+    final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
     await tester.pumpWidget(MaterialApp(
       home: AnalysisPage(file: PlatformFile(name: 'synthetic.apk', size: bytes.length, bytes: bytes)),
     ));
