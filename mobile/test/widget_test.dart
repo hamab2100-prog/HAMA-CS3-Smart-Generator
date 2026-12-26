@@ -13,6 +13,8 @@ void main() {
     expect(find.text('عنوان الخدمة HTTPS'), findsOneWidget);
     expect(find.text('رمز الوصول Bearer Token'), findsOneWidget);
     expect(find.text('رفع تطبيق APK'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('رفع وبدء التحليل الفعلي'), 250,
+      scrollable: find.byType(Scrollable).first);
     expect(find.text('رفع وبدء التحليل الفعلي'), findsOneWidget);
     expect(find.text('نتائج التحليل'), findsNothing);
     expect(find.text('التحميل'), findsNothing);
