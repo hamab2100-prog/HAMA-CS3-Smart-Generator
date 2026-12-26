@@ -55,6 +55,20 @@ class Native64TvPackageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 build_64tv_package(data, Path(tmp) / "bad.cs3")
 
+    def test_rejects_nested_credentials_in_catalog_metadata(self):
+        data = report()
+        data["catalog"] = {"channels": [{"id": "x", "metadata": {"auth": {"api_key": "hidden"}}}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                build_64tv_package(data, Path(tmp) / "bad.cs3")
+
+    def test_rejects_tokenized_media_url(self):
+        data = report()
+        data["catalog"] = {"channels": [{"id": "x", "stream_url": "https://media.example.test/live?access_token=hidden"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                build_64tv_package(data, Path(tmp) / "bad.cs3")
+
     def test_rejects_query_parameters_in_source_endpoint(self):
         data = report()
         data["source_adapter"] = {"operations": [{

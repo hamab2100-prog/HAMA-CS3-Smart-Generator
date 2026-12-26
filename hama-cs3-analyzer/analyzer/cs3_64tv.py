@@ -66,6 +66,17 @@ def _domain_evidence(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return result
 
 
+def _contains_secret(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any(SECRET_KEY.search(str(key)) or _contains_secret(child) for key, child in value.items())
+    if isinstance(value, list):
+        return any(_contains_secret(child) for child in value)
+    if isinstance(value, str):
+        parsed = urlsplit(value)
+        return bool(parsed.query and any(SECRET_KEY.search(key) for key, _ in __import__("urllib.parse", fromlist=["parse_qsl"]).parse_qsl(parsed.query, keep_blank_values=True)))
+    return False
+
+
 def _safe_records(report: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     raw = report.get("catalog") if isinstance(report.get("catalog"), dict) else {}
     catalog = {}
@@ -77,7 +88,7 @@ def _safe_records(report: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
         for record in records[:10000]:
             if not isinstance(record, dict):
                 raise ValueError(f"catalog.{domain} entries must be objects")
-            if any(SECRET_KEY.search(str(key)) for key in record):
+            if _contains_secret(record):
                 raise ValueError("Catalog records must not contain credential or session fields")
             clean.append(record)
         catalog[domain] = clean
@@ -93,7 +104,7 @@ def _safe_source_adapter(report: dict[str, Any]) -> dict[str, Any]:
     for operation in operations[:100]:
         if not isinstance(operation, dict):
             raise ValueError("Source operations must be objects")
-        if any(SECRET_KEY.search(str(key)) for key in operation):
+        if _contains_secret(operation):
             raise ValueError("Source operations must not contain credentials or secret fields")
         status = str(operation.get("evidence_status", "UNKNOWN")).upper()
         connector = str(operation.get("connector", "")).upper()
