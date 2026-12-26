@@ -6,6 +6,7 @@ from typing import Any
 
 from analyzer.artifact_detection import describe_artifact
 from analyzer.android_architecture import build_android_architecture_profile
+from analyzer.android_component_map import build_android_component_map
 from analyzer.evidence_correlation import correlate_findings
 from analyzer.protocol_adapters import ProtocolAdapterRegistry
 from analyzer.operation_contracts import synthesize_operation_contracts
@@ -127,6 +128,9 @@ class UniversalAnalysisOrchestrator:
                 if artifact.kind.value == "ANDROID_APK":
                     report["android_architecture_profile"] = (
                         build_android_architecture_profile(source_report)
+                    )
+                    report["android_component_map"] = (
+                        build_android_component_map(source_report)
                     )
                 break
         if not report["findings"]:
