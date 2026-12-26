@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'apk_binary_inspector.dart';
+import 'android_manifest_engine.dart';
 
 /// Immutable inventory from the APK ZIP container.
 class ApkArchiveSnapshot {
@@ -130,6 +131,12 @@ class ApkInspection {
     required this.hasManifest,
     required this.signals,
     required this.technologies,
+    required this.packageName,
+    required this.versionCode,
+    required this.versionName,
+    required this.applicationLabel,
+    required this.permissions,
+    required this.activities,
   });
   final int entryCount;
   final List<String> dexFiles;
@@ -139,6 +146,12 @@ class ApkInspection {
   final bool hasManifest;
   final List<String> signals;
   final List<String> technologies;
+  final String? packageName;
+  final String? versionCode;
+  final String? versionName;
+  final String? applicationLabel;
+  final List<String> permissions;
+  final List<String> activities;
 }
 
 /// Orchestrates the independent engines in a deterministic offline pipeline.
@@ -147,6 +160,12 @@ class ApkAnalysisEngine {
     final archive = ApkArchiveEngine.inspect(bytes);
     final files = archive.files;
     final dex = DexStaticEngine.inspect(files);
+    final manifestEntries = files.where((entry) => entry.name == 'AndroidManifest.xml');
+    final manifest = manifestEntries.isEmpty
+        ? null
+        : AndroidManifestEngine.inspect(
+            Uint8List.fromList(manifestEntries.first.content as List<int>),
+          );
     final corpus = dex.strings.join(' ').toLowerCase();
     final technologies = TechnologySignatureEngine.detect(corpus);
     final capabilities = ContentCapabilityEngine.detect(corpus);
@@ -180,6 +199,12 @@ class ApkAnalysisEngine {
       hasManifest: files.any((entry) => entry.name == 'AndroidManifest.xml'),
       signals: List.unmodifiable(signals.toList()..sort()),
       technologies: List.unmodifiable(technologies),
+      packageName: manifest?.packageName,
+      versionCode: manifest?.versionCode,
+      versionName: manifest?.versionName,
+      applicationLabel: manifest?.applicationLabel,
+      permissions: manifest?.permissions ?? const [],
+      activities: manifest?.activities ?? const [],
     );
   }
 }
