@@ -32,7 +32,7 @@ void main() {
     expect(find.text('تقدم التحليل'), findsOneWidget);
     expect(find.text('تقدم تجهيز الحزمة'), findsOneWidget);
     expect(find.text('نتائج الفحص البنيوي'), findsOneWidget);
-    expect(find.textContaining('ليس ملف .cs3'), findsOneWidget);
+    expect(find.textContaining('الناتج الحالي ZIP لتقرير الأدلة'), findsOneWidget);
     expect(find.text('الانتقال إلى صفحة التحميل'), findsOneWidget);
   });
 }
