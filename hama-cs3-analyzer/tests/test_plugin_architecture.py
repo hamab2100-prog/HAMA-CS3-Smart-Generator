@@ -41,5 +41,33 @@ class PluginArchitectureTests(unittest.TestCase):
         self.assertNotIn("api.example.com", serialized)
 
 
+    def test_architecture_report_preserves_observed_webview_and_native_boundaries(self):
+        result = build_plugin_architecture({
+            "apk": {"package_name": "org.example.hybrid", "app_label": "Hybrid"},
+            "findings": [
+                {
+                    "domain": "API_CLIENT",
+                    "title": "API_CLIENT: WebView request interception",
+                    "detail": "WebView request interception is implemented in this app class.",
+                    "metadata": {"signal_kind": "application_architecture"},
+                    "evidence": [{"symbol": "com.example.WebShell::webview_request_interception",
+                                  "file_path": "sources/com/example/WebShell.java"}],
+                },
+                {
+                    "domain": "NATIVE",
+                    "title": "NATIVE: Native runtime boundary",
+                    "detail": "A native library and native method boundary is present.",
+                    "metadata": {"signal_kind": "application_architecture"},
+                    "evidence": [{"symbol": "com.example.Crypto::native_runtime_boundary",
+                                  "file_path": "sources/com/example/Crypto.java"}],
+                },
+            ],
+        })
+        self.assertTrue(result["runtime_requirements"]["webview_request_interception_detected"])
+        self.assertTrue(result["runtime_requirements"]["native_runtime_boundary_detected"])
+        self.assertEqual(len(result["observed_application_architecture"]), 2)
+        self.assertNotIn("https://", str(result["observed_application_architecture"]))
+
+
 if __name__ == "__main__":
     unittest.main()
