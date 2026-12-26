@@ -94,6 +94,29 @@ class SemanticDomainHintTests(unittest.TestCase):
         playback = next(item for item in findings if item.domain == ContentDomain.PLAYBACK)
         self.assertEqual(playback.confidence, Confidence.INFERRED)
 
+    def test_dependency_search_view_is_not_app_search_evidence(self):
+        findings = classify_signals([{
+            "engine": "JADX",
+            "kind": "class_name",
+            "confidence": "CONFIRMED",
+            "file": "sources/com/google/android/material/search/SearchView.java",
+            "symbol": "com.google.android.material.search.SearchView",
+            "text": "Relevant class found: SearchView",
+        }])
+        self.assertFalse(any(item.domain == ContentDomain.SEARCH for item in findings))
+
+    def test_app_search_class_name_is_only_inferred(self):
+        findings = classify_signals([{
+            "engine": "JADX",
+            "kind": "class_name",
+            "confidence": "CONFIRMED",
+            "file": "sources/com/t4w/ostora516/SearchActivity.java",
+            "symbol": "com.t4w.ostora516.SearchActivity",
+            "text": "Relevant class found: SearchActivity",
+        }])
+        search = next(item for item in findings if item.domain == ContentDomain.SEARCH)
+        self.assertEqual(search.confidence, Confidence.INFERRED)
+
     def test_non_architecture_signals_do_not_use_model_hints(self):
         hints = _semantic_model_hints({
             "kind": "jadx_symbol",
