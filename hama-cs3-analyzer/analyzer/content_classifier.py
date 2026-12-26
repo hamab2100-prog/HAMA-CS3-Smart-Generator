@@ -249,12 +249,14 @@ def summarize_playback(findings: List[Finding], libraries: List[str]) -> Dict[st
 
     external_handoff_candidates = candidate_refs("playback_handoff_candidate")
     webview_media_candidates = candidate_refs("webview_media_handoff_candidate")
+    custom_player_candidates = candidate_refs("custom_player_handoff_candidate")
 
     return {
         "players_detected": sorted(players),
         "formats_referenced": sorted(formats),
         "external_handoff_candidates": external_handoff_candidates,
         "webview_media_candidates": webview_media_candidates,
+        "custom_player_candidates": custom_player_candidates,
         "evidence_count": len(playback_findings),
         "headers_policy": "Custom headers/DRM/SSL Pinning bypasses are NOT extracted or assumed authorized.",
         "stream_validity_note": "Format or player references do NOT prove any stream URL is live or authorized.",
