@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HAMA_DATA_DIR=/var/lib/hama
-RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless curl unzip zip build-essential && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-21-jre-headless curl unzip zip build-essential && rm -rf /var/lib/apt/lists/*
 ENV ANDROID_HOME=/opt/android-sdk ANDROID_SDK_ROOT=/opt/android-sdk
 RUN mkdir -p /opt/android-sdk/cmdline-tools /tmp/android-cmdline && \
     curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/android-tools.zip && \
