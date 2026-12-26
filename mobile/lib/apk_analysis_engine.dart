@@ -2,7 +2,109 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'apk_binary_inspector.dart';
 
-/// Result of deterministic, offline APK inspection. Signals are leads, not runtime proof.
+/// Immutable inventory from the APK ZIP container.
+class ApkArchiveSnapshot {
+  const ApkArchiveSnapshot(this.files);
+  final List<ArchiveFile> files;
+  List<ArchiveFile> get dexEntries => files
+      .where((entry) => RegExp(r'(^|/)classes\d*\.dex$').hasMatch(entry.name))
+      .toList(growable: false);
+}
+
+/// Engine 1: validates and inventories the APK ZIP structure.
+class ApkArchiveEngine {
+  static ApkArchiveSnapshot inspect(Uint8List bytes) {
+    final archive = ZipDecoder().decodeBytes(bytes, verify: true);
+    return ApkArchiveSnapshot(
+      List.unmodifiable(archive.files.where((entry) => entry.isFile)),
+    );
+  }
+}
+
+class DexStaticEvidence {
+  const DexStaticEvidence({
+    required this.stringCount,
+    required this.classCount,
+    required this.strings,
+    required this.dexFiles,
+  });
+  final int stringCount;
+  final int classCount;
+  final List<String> strings;
+  final List<String> dexFiles;
+}
+
+/// Engine 2: parses DEX string/type/class tables using bounds-checked offsets.
+class DexStaticEngine {
+  static DexStaticEvidence inspect(List<ArchiveFile> files) {
+    final entries = files
+        .where((entry) => RegExp(r'(^|/)classes\d*\.dex$').hasMatch(entry.name))
+        .toList(growable: false);
+    final strings = <String>[];
+    var stringCount = 0;
+    var classCount = 0;
+    for (final entry in entries) {
+      final result = AndroidDexInspector.inspect(
+        Uint8List.fromList(entry.content as List<int>),
+      );
+      stringCount += result.stringCount;
+      classCount += result.classCount;
+      strings.addAll(result.strings);
+    }
+    return DexStaticEvidence(
+      stringCount: stringCount,
+      classCount: classCount,
+      strings: List.unmodifiable(strings),
+      dexFiles: List.unmodifiable(entries.map((entry) => entry.name)),
+    );
+  }
+}
+
+/// Engine 3: identifies broad technology-family indicators, not runtime behavior.
+class TechnologySignatureEngine {
+  static List<String> detect(String corpus) {
+    final value = corpus.toLowerCase();
+    final found = <String>{};
+    if (value.contains('okhttp')) found.add('OkHttp');
+    if (value.contains('retrofit')) found.add('Retrofit');
+    if (value.contains('grpc')) found.add('gRPC');
+    if (value.contains('firebase')) found.add('Firebase');
+    if (value.contains('androidx.compose')) found.add('Jetpack Compose');
+    if (value.contains('flutter')) found.add('Flutter');
+    if (value.contains('reactnative') || value.contains('com.facebook.react')) {
+      found.add('React Native');
+    }
+    if (value.contains('unityplayer') || value.contains('com.unity3d')) {
+      found.add('Unity');
+    }
+    if (value.contains('android.webkit') || value.contains('webview')) {
+      found.add('WebView');
+    }
+    if (value.contains('kotlin.jvm')) found.add('Kotlin');
+    return found.toList()..sort();
+  }
+}
+
+/// Engine 4: classifies content-domain words as leads only.
+class ContentCapabilityEngine {
+  static List<String> detect(String corpus) {
+    final value = corpus.toLowerCase();
+    final found = <String>{};
+    if (value.contains('movie') || value.contains('film')) {
+      found.add('مؤشرات أقسام أفلام');
+    }
+    if (value.contains('series') || value.contains('episode')) {
+      found.add('مؤشرات أقسام مسلسلات');
+    }
+    if (value.contains('channel') || value.contains('live tv')) {
+      found.add('مؤشرات بث مباشر');
+    }
+    if (value.contains('search')) found.add('مؤشرات وظيفة البحث');
+    return found.toList()..sort();
+  }
+}
+
+/// Result of the offline analysis pipeline. All detected signals remain unconfirmed leads.
 class ApkInspection {
   const ApkInspection({
     required this.entryCount,
@@ -14,7 +116,6 @@ class ApkInspection {
     required this.signals,
     required this.technologies,
   });
-
   final int entryCount;
   final List<String> dexFiles;
   final int resources;
@@ -25,144 +126,32 @@ class ApkInspection {
   final List<String> technologies;
 }
 
+/// Orchestrates the independent engines in a deterministic offline pipeline.
 class ApkAnalysisEngine {
   static ApkInspection inspect(Uint8List bytes) {
-    final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-    final files = archive.files.where((entry) => entry.isFile).toList();
-    final dexEntries = files
-        .where((entry) => RegExp(r'(^|/)classes\d*\.dex.hasMatch(entry.name))
-        .toList();
-    final resources = files.where((entry) => entry.name.startsWith('res/')).length;
-    final assets = files.where((entry) => entry.name.startsWith('assets/')).length;
-    final nativeLibraries = files.where((entry) => entry.name.startsWith('lib/')).length;
-    final hasManifest = files.any((entry) => entry.name == 'AndroidManifest.xml');
-
-    final signals = <String>{};
-    final technologies = <String>{};
-    var totalDexStrings = 0;
-    var totalDexClasses = 0;
-
-    for (final entry in dexEntries) {
-      final inspection = AndroidDexInspector.inspect(
-        Uint8List.fromList(entry.content as List<int>),
-      );
-      totalDexStrings += inspection.stringCount;
-      totalDexClasses += inspection.classCount;
-      final corpus = inspection.strings.join(' ').toLowerCase();
-
-      if (corpus.contains('movie') || corpus.contains('film')) {
-        signals.add('مؤشرات أقسام أفلام');
-      }
-      if (corpus.contains('series') || corpus.contains('episode')) {
-        signals.add('مؤشرات أقسام مسلسلات');
-      }
-      if (corpus.contains('channel') || corpus.contains('live tv')) {
-        signals.add('مؤشرات بث مباشر');
-      }
-      if (corpus.contains('search')) signals.add('مؤشرات وظيفة البحث');
-
-      if (corpus.contains('okhttp')) technologies.add('OkHttp');
-      if (corpus.contains('retrofit')) technologies.add('Retrofit');
-      if (corpus.contains('grpc')) technologies.add('gRPC');
-      if (corpus.contains('firebase')) technologies.add('Firebase');
-      if (corpus.contains('androidx.compose')) technologies.add('Jetpack Compose');
-      if (corpus.contains('flutter')) technologies.add('Flutter');
-      if (corpus.contains('reactnative') || corpus.contains('com.facebook.react')) {
-        technologies.add('React Native');
-      }
-      if (corpus.contains('unityplayer') || corpus.contains('com.unity3d')) {
-        technologies.add('Unity');
-      }
-      if (corpus.contains('android.webkit') || corpus.contains('webview')) {
-        technologies.add('WebView');
-      }
-      if (corpus.contains('kotlin.jvm')) technologies.add('Kotlin');
-    }
-
-    signals.add('سلاسل DEX المقروءة: $totalDexStrings');
-    signals.add('تعريفات الأصناف في DEX: $totalDexClasses');
+    final archive = ApkArchiveEngine.inspect(bytes);
+    final files = archive.files;
+    final dex = DexStaticEngine.inspect(files);
+    final corpus = dex.strings.join(' ').toLowerCase();
+    final technologies = TechnologySignatureEngine.detect(corpus);
+    final capabilities = ContentCapabilityEngine.detect(corpus);
+    final signals = <String>{
+      ...capabilities,
+      'سلاسل DEX المقروءة: ${dex.stringCount}',
+      'تعريفات الأصناف في DEX: ${dex.classCount}',
+    };
     if (technologies.isNotEmpty) {
-      final sorted = technologies.toList()..sort();
-      signals.add('مؤشرات تقنيات: $sorted');
+      signals.add('مؤشرات تقنيات: $technologies');
     }
-
     return ApkInspection(
       entryCount: files.length,
-      dexFiles: List.unmodifiable(dexEntries.map((entry) => entry.name)),
-      resources: resources,
-      assets: assets,
-      nativeLibraries: nativeLibraries,
-      hasManifest: hasManifest,
+      dexFiles: dex.dexFiles,
+      resources: files.where((entry) => entry.name.startsWith('res/')).length,
+      assets: files.where((entry) => entry.name.startsWith('assets/')).length,
+      nativeLibraries: files.where((entry) => entry.name.startsWith('lib/')).length,
+      hasManifest: files.any((entry) => entry.name == 'AndroidManifest.xml'),
       signals: List.unmodifiable(signals.toList()..sort()),
-      technologies: List.unmodifiable(technologies.toList()..sort()),
-    );
-  }
-}
-).hasMatch(entry.name))
-        .toList();
-    final resources = files.where((entry) => entry.name.startsWith('res/')).length;
-    final assets = files.where((entry) => entry.name.startsWith('assets/')).length;
-    final nativeLibraries = files.where((entry) => entry.name.startsWith('lib/')).length;
-    final hasManifest = files.any((entry) => entry.name == 'AndroidManifest.xml');
-
-    final signals = <String>{};
-    final technologies = <String>{};
-    var totalDexStrings = 0;
-    var totalDexClasses = 0;
-
-    for (final entry in dexEntries) {
-      final inspection = AndroidDexInspector.inspect(
-        Uint8List.fromList(entry.content as List<int>),
-      );
-      totalDexStrings += inspection.stringCount;
-      totalDexClasses += inspection.classCount;
-      final corpus = inspection.strings.join(' ').toLowerCase();
-
-      if (corpus.contains('movie') || corpus.contains('film')) {
-        signals.add('مؤشرات أقسام أفلام');
-      }
-      if (corpus.contains('series') || corpus.contains('episode')) {
-        signals.add('مؤشرات أقسام مسلسلات');
-      }
-      if (corpus.contains('channel') || corpus.contains('live tv')) {
-        signals.add('مؤشرات بث مباشر');
-      }
-      if (corpus.contains('search')) signals.add('مؤشرات وظيفة البحث');
-
-      if (corpus.contains('okhttp')) technologies.add('OkHttp');
-      if (corpus.contains('retrofit')) technologies.add('Retrofit');
-      if (corpus.contains('grpc')) technologies.add('gRPC');
-      if (corpus.contains('firebase')) technologies.add('Firebase');
-      if (corpus.contains('androidx.compose')) technologies.add('Jetpack Compose');
-      if (corpus.contains('flutter')) technologies.add('Flutter');
-      if (corpus.contains('reactnative') || corpus.contains('com.facebook.react')) {
-        technologies.add('React Native');
-      }
-      if (corpus.contains('unityplayer') || corpus.contains('com.unity3d')) {
-        technologies.add('Unity');
-      }
-      if (corpus.contains('android.webkit') || corpus.contains('webview')) {
-        technologies.add('WebView');
-      }
-      if (corpus.contains('kotlin.jvm')) technologies.add('Kotlin');
-    }
-
-    signals.add('سلاسل DEX المقروءة: $totalDexStrings');
-    signals.add('تعريفات الأصناف في DEX: $totalDexClasses');
-    if (technologies.isNotEmpty) {
-      final sorted = technologies.toList()..sort();
-      signals.add('مؤشرات تقنيات: $sorted');
-    }
-
-    return ApkInspection(
-      entryCount: files.length,
-      dexFiles: List.unmodifiable(dexEntries.map((entry) => entry.name)),
-      resources: resources,
-      assets: assets,
-      nativeLibraries: nativeLibraries,
-      hasManifest: hasManifest,
-      signals: List.unmodifiable(signals.toList()..sort()),
-      technologies: List.unmodifiable(technologies.toList()..sort()),
+      technologies: List.unmodifiable(technologies),
     );
   }
 }
