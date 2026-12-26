@@ -44,7 +44,10 @@ def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
     kind = str(signal.get("kind", ""))
     if kind == "manifest":
         return [ContentDomain.MANIFEST]
-    if kind == "native":
+    if kind == "native" or (
+        kind == "application_architecture"
+        and "native_runtime_boundary" in str(signal.get("symbol", ""))
+    ):
         return [ContentDomain.NATIVE]
     raw_haystack = f"{signal.get('symbol', '')} {signal.get('file', '')} {signal.get('text', '')}"
     haystack = _normalize_for_match(raw_haystack)
@@ -85,6 +88,7 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
                     confidence=conf,
                     engine=engine,
                     evidence=[EvidenceRef(file_path=file_path, symbol=symbol, snippet_redacted=text[:220])],
+                    metadata={"signal_kind": kind},
                 )
             )
     return findings
