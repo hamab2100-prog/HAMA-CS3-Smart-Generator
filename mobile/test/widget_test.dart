@@ -32,6 +32,11 @@ void main() {
     expect(find.text('تقدم التحليل'), findsOneWidget);
     expect(find.text('تقدم تجهيز الحزمة'), findsOneWidget);
     expect(find.text('نتائج الفحص البنيوي'), findsOneWidget);
-    expect(find.text('الانتقال إلى صفحة التحميل'), findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').join(' | '));
+    await tester.scrollUntilVisible(
+      find.text('الانتقال إلى صفحة التحميل'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('الانتقال إلى صفحة التحميل'), findsOneWidget);
   });
 }
