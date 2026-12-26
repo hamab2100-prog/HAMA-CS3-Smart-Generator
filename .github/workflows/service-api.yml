@@ -1,0 +1,36 @@
+name: Analyzer Service API
+on:
+  push:
+    paths:
+      - "hama-cs3-analyzer/**"
+      - ".github/workflows/service-api.yml"
+  pull_request:
+    paths:
+      - "hama-cs3-analyzer/**"
+      - ".github/workflows/service-api.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  service-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: hama-cs3-analyzer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install analyzer and API dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install -r service/requirements.txt
+      - name: Run analyzer regression suite
+        run: python -m unittest discover -s tests -v
+      - name: Run service API tests
+        run: python -m unittest tests.test_service_api -v
+      - name: Build service container
+        run: docker build -f service/Dockerfile -t hama-cs3-service:test .
