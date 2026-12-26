@@ -63,6 +63,10 @@ def build_playback_architecture(report: dict[str, Any]) -> dict[str, Any]:
         (ref["file"], ref["symbol"], ref["line"]): ref
         for ref in webview_media_refs
     }.values())
+    custom_player_refs = list({
+        (ref["file"], ref["symbol"], ref["line"]): ref
+        for ref in custom_player_refs
+    }.values())
 
     observed = []
     if players:
