@@ -116,6 +116,7 @@ class CoverageMetrics:
     failed_engines: List[str]
     coverage_pct: float
     formula: str
+    evidence_completeness: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
