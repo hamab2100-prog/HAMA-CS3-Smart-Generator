@@ -22,3 +22,7 @@ The Android client is not yet connected to that Python generation pipeline. Its 
 Static strings, class names, and inheritance are not proof of live API behavior. Endpoints, request mappings, authentication/session logic, and playback resolution must be confirmed from authorized evidence before a provider runtime can be enabled. The generator must not invent service URLs, credentials, signatures, or stream addresses.
 
 A successful Android build or synthetic CS3 build proves compilation and archive structure only; it does not prove that an app-specific provider works in Cloudstream.
+
+## Android build acceptance boundary
+
+The Android CI build must verify Dart analysis, Flutter tests, and debug/release APK compilation. Passing that build verifies the mobile client only. It does not connect the client to the Python analyzer, generate a real app-specific Provider, or validate a CS3 plugin inside Cloudstream.
