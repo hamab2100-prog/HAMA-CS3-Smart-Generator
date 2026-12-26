@@ -161,6 +161,9 @@ def enrich_report_from_har(har: dict[str, Any], base_report: dict[str, Any] | No
     if len(entries) > MAX_ENTRIES:
         raise ValueError("HAR entry limit exceeded")
     report = dict(base_report or {})
+    if report.get("schema") == "hama.cs3.universal-analysis/v1":
+        from analyzer.universal_orchestrator import universal_report_to_generator_input
+        report = universal_report_to_generator_input(report)
     report.setdefault("apk", {"app_label": "Captured Android App"})
     catalog = {name: [] for name in DOMAIN_KEYS}
     for name in ("categories", "channels", "movies", "series", "seasons", "episodes"):

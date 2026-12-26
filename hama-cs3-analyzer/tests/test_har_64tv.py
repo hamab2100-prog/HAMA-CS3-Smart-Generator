@@ -47,6 +47,27 @@ class Har64TvTests(unittest.TestCase):
         self.assertEqual(report["catalog"]["channels"][0]["name"], "Channel One")
         self.assertEqual(report["catalog"]["channels"][0]["stream_url"], "https://media.example.test/live.m3u8")
 
+    def test_merges_universal_analysis_report_without_losing_capture_catalog(self):
+        base = {
+            "schema": "hama.cs3.universal-analysis/v1",
+            "artifact": {"kind": "ANDROID_APK", "metadata": {"name": "General TV"}},
+            "adapters": ["android.apk.static"],
+            "findings": [],
+            "source_report": {
+                "apk": {"app_label": "General TV", "package_name": "tv.general"},
+                "content_summary": {},
+                "findings": [],
+            },
+        }
+        har = {"log": {"entries": [har_entry(
+            "https://api.example.test/v1/channels",
+            '{"channels":[{"id":"1","name":"News"}]}'
+        )]}}
+        report = enrich_report_from_har(har, base)
+        self.assertEqual(report["apk"]["app_label"], "General TV")
+        self.assertEqual(report["catalog"]["channels"][0]["name"], "News")
+        self.assertEqual(len(report["source_adapter"]["operations"]), 1)
+
     def test_signed_stream_url_is_not_embedded(self):
         body = '{"channels":[{"id":"1","name":"News","stream_url":"https://media.example.test/live?token=private"}]}'
         har = {"log": {"entries": [har_entry("https://api.example.test/channels", body)]}}
