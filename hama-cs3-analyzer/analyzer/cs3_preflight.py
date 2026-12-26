@@ -122,6 +122,24 @@ def validate_integration_contract(contract: Any) -> dict[str, Any]:
         elif value.get("evidence_status") != "CONFIRMED":
             blockers.append(f"RUNTIME_STRATEGY_NOT_CONFIRMED:{strategy}")
 
+    playback_architecture = contract.get("playback_architecture")
+    if playback_architecture is None:
+        blockers.append("PLAYBACK_ARCHITECTURE_MISSING")
+    elif not isinstance(playback_architecture, dict):
+        errors.append("PLAYBACK_ARCHITECTURE_INVALID")
+    else:
+        architecture = playback_architecture.get("architecture")
+        confidence = playback_architecture.get("confidence")
+        capability = playback_architecture.get("cloudstream_capability")
+        if not isinstance(architecture, str) or not architecture:
+            errors.append("PLAYBACK_ARCHITECTURE_TYPE_INVALID")
+        if confidence not in _VALID_EVIDENCE:
+            errors.append("PLAYBACK_ARCHITECTURE_CONFIDENCE_INVALID")
+        elif confidence != "CONFIRMED":
+            blockers.append("PLAYBACK_ARCHITECTURE_NOT_CONFIRMED")
+        if capability not in {"EXTRACTABLE_URL", "RECONSTRUCTABLE_REQUEST"}:
+            blockers.append("PLAYBACK_CAPABILITY_NOT_CLOUDSTREAM_READY")
+
     status = contract.get("integration_status")
     if not isinstance(status, str):
         errors.append("INTEGRATION_STATUS_INVALID")
