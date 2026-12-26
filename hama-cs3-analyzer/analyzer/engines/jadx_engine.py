@@ -18,6 +18,20 @@ _SOURCE_SIGNAL_RE = re.compile(
 )
 
 
+def _has_explicit_okhttp_transport_callsite(content: str) -> bool:
+    """Require a concrete OkHttp Call creation or typed Call execution site.
+
+    A generic execute()/enqueue() elsewhere in a class is not network evidence.
+    """
+    has_okhttp = bool(re.search(r"\\b(?:okhttp3|OkHttpClient|OkHttp)\\b", content))
+    if not has_okhttp:
+        return False
+    if re.search(r"\\.newCall\\s*\\(", content):
+        return True
+    has_typed_call = bool(re.search(r"\\b(?:okhttp3\\.)?Call\\s+[A-Za-z_$][\\w$]*", content))
+    return has_typed_call and bool(re.search(r"\\.\\s*(?:execute|enqueue)\\s*\\(", content))
+
+
 class JadxEngine(AnalyzerEngine):
     name = "JADX"
     stage = "C_TARGETED_DECOMPILATION"
@@ -131,10 +145,8 @@ class JadxEngine(AnalyzerEngine):
             architecture_markers = []
             if "WebViewClient" in content and "shouldInterceptRequest" in content:
                 architecture_markers.append(("webview_request_interception", "WebView request interception is implemented in this app class."))
-            if ("OkHttp" in content or "okhttp3" in content) and (
-                "newCall(" in content or ".execute(" in content or ".enqueue(" in content
-            ):
-                architecture_markers.append(("http_transport", "An HTTP client call site is present in this app class."))
+            if _has_explicit_okhttp_transport_callsite(content):
+                architecture_markers.append(("http_transport", "An explicit OkHttp Call creation/execution site is present in this app class."))
             if "FirebaseFirestore" in content or "FirebaseDatabase" in content:
                 architecture_markers.append(("remote_configuration", "A Firebase-backed remote configuration/data dependency is referenced."))
             if "SharedPreferences" in content and ("getString(" in content or "putString(" in content):
