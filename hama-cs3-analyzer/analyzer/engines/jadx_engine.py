@@ -332,7 +332,7 @@ class JadxEngine(AnalyzerEngine):
                 stats={
                     "scanned_java_files": scanned_files,
                     "total_decompiled_java_files": len(java_files),
-                    "app_related_java_files": len(app_related),
+                    "app_related_java_files": len(scan_files),
                     "raw_architecture_signals": sum(1 for item in raw_signals if item.get("kind") == "application_architecture"),
                     "matched_classes": len(discovered_classes),
                     "partial_warnings": rc != 0,
