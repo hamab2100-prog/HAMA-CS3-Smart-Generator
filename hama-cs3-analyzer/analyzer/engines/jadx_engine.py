@@ -48,33 +48,20 @@ class JadxEngine(AnalyzerEngine):
         version = self.detect_version()
         out_dir = work_dir / "jadx_out"
         class_targets = [c for c in (target_packages or []) if c and "." in c][:60]
-        # Small target sets often mean the app's business classes are obfuscated or live
-        # outside the manifest package. In that case a bounded broad pass is more useful.
-        use_broad_fallback = not class_targets or len(class_targets) <= 12
+        # One whole-APK pass is intentional: repeated --single-class invocations
+        # into the same output directory can overwrite earlier class output. Keep
+        # the expensive decompilation bounded by timeout and cap evidence scanning.
+        use_broad_fallback = True
         started = time.monotonic()
         rc = 0
         out_parts: List[str] = []
         err_parts: List[str] = []
         elapsed_ms = 0
         try:
-            if class_targets and not use_broad_fallback:
-                # JADX 1.5.x supports one exact class per invocation; target larger known class sets.
-                for class_name in class_targets:
-                    remaining = timeout_seconds - int(time.monotonic() - started)
-                    if remaining <= 0:
-                        raise TimeoutError("JADX targeted class budget exhausted.")
-                    cmd = [binary, "--single-class", class_name, "-d", str(out_dir), "--no-res", "--threads-count", "2", str(apk_path)]
-                    one_rc, one_out, one_err, one_elapsed = run_bounded(cmd, timeout_seconds=min(30, remaining))
-                    rc = max(rc, one_rc)
-                    out_parts.append(one_out or "")
-                    err_parts.append(one_err or "")
-                    elapsed_ms += one_elapsed
-            else:
-                # No class metadata was available: retain a clearly marked broad fallback.
-                cmd = [binary, "-d", str(out_dir), "--no-res", "--threads-count", "2", str(apk_path)]
-                rc, out, err, elapsed_ms = run_bounded(cmd, timeout_seconds=timeout_seconds)
-                out_parts.append(out or "")
-                err_parts.append(err or "")
+            cmd = [binary, "-d", str(out_dir), "--no-res", "--threads-count", "2", str(apk_path)]
+            rc, out, err, elapsed_ms = run_bounded(cmd, timeout_seconds=timeout_seconds)
+            out_parts.append(out or "")
+            err_parts.append(err or "")
         except Exception as ex:
             return EngineOutput(
                 run=EngineRun(
@@ -191,7 +178,7 @@ class JadxEngine(AnalyzerEngine):
         if rc != 0:
             notes.append("JADX finished with partial warnings/errors; inspect individual class coverage.")
         if use_broad_fallback:
-            notes.append("JADX used a bounded broad fallback because the structural target set was small or unavailable; this improves coverage for obfuscated application packages.")
+            notes.append("JADX used one bounded whole-APK pass to avoid per-class output overwrites and improve coverage of obfuscated application packages.")
 
         return EngineOutput(
             run=EngineRun(
@@ -202,11 +189,14 @@ class JadxEngine(AnalyzerEngine):
                 elapsed_ms=elapsed_ms,
                 stats={
                     "scanned_java_files": scanned_files,
+                    "total_decompiled_java_files": len(java_files),
+                    "app_related_java_files": len(app_related),
+                    "raw_architecture_signals": sum(1 for item in raw_signals if item.get("kind") == "application_architecture"),
                     "matched_classes": len(discovered_classes),
                     "partial_warnings": rc != 0,
                     "targeted_classes": class_targets,
                     "targeted_class_count": len(class_targets),
-                    "broad_fallback_used": not bool(class_targets),
+                    "broad_fallback_used": use_broad_fallback,
                 },
             ),
             raw_signals=raw_signals,
