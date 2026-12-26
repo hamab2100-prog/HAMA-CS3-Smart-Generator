@@ -1,17 +1,25 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Bounds-checked reader for the public Android DEX table structures.
-/// It reads string_ids, type_ids and class_defs; it does not decompile code.
+/// Bounds-checked reader for public Android DEX identifier and class tables.
+/// It does not execute or decompile application code.
 class AndroidDexInspection {
   const AndroidDexInspection({
     required this.stringCount,
     required this.classCount,
     required this.strings,
+    required this.typeDescriptors,
+    required this.classDescriptors,
+    required this.superDescriptors,
+    required this.methodSymbols,
   });
   final int stringCount;
   final int classCount;
   final List<String> strings;
+  final List<String> typeDescriptors;
+  final List<String> classDescriptors;
+  final List<String> superDescriptors;
+  final List<String> methodSymbols;
 }
 
 class AndroidDexInspector {
@@ -29,6 +37,13 @@ class AndroidDexInspector {
       }
       return view.getUint32(offset, Endian.little);
     }
+    int u16(int offset) {
+      if (offset < 0 || offset + 2 > data.length) {
+        throw const FormatException('DEX identifier offset is out of bounds');
+      }
+      return view.getUint16(offset, Endian.little);
+    }
+
     final fileSize = u32(32);
     if (fileSize != data.length) {
       throw const FormatException('DEX file_size does not match archive entry');
@@ -37,16 +52,27 @@ class AndroidDexInspector {
     final stringOffset = u32(60);
     final typeCount = u32(64);
     final typeOffset = u32(68);
+    final protoCount = u32(72);
+    final protoOffset = u32(76);
+    final fieldCount = u32(80);
+    final fieldOffset = u32(84);
+    final methodCount = u32(88);
+    final methodOffset = u32(92);
     final classCount = u32(96);
     final classOffset = u32(100);
+
     void checkTable(int count, int offset, int width, String name) {
-      if (count > 2000000 || (count > 0 &&
-          (offset < 112 || offset + count * width > data.length))) {
+      if (count > 2000000 ||
+          (count > 0 && (offset < 112 || offset + count * width > data.length))) {
         throw FormatException('Invalid DEX $name table');
       }
     }
+
     checkTable(stringCount, stringOffset, 4, 'string_ids');
     checkTable(typeCount, typeOffset, 4, 'type_ids');
+    checkTable(protoCount, protoOffset, 12, 'proto_ids');
+    checkTable(fieldCount, fieldOffset, 8, 'field_ids');
+    checkTable(methodCount, methodOffset, 8, 'method_ids');
     checkTable(classCount, classOffset, 32, 'class_defs');
 
     int readUleb(int offset) {
@@ -64,6 +90,7 @@ class AndroidDexInspector {
       throw const FormatException('Invalid DEX ULEB128');
     }
 
+    // Keep empty strings so string_idx values remain aligned with string_ids.
     final strings = <String>[];
     for (var i = 0; i < stringCount; i++) {
       final dataOffset = u32(stringOffset + i * 4);
@@ -86,15 +113,60 @@ class AndroidDexInspector {
       if (cursor >= data.length) {
         throw const FormatException('Unterminated DEX string');
       }
-      // DEX strings are MUTF-8. Latin-1 preserves ASCII identifiers and
-      // non-ASCII bytes without corrupting offsets; no executable code is run.
       final value = latin1.decode(data.sublist(start, cursor), allowInvalid: true);
-      if (prefix >= 0 && value.isNotEmpty) strings.add(value);
+      if (prefix < 0) throw const FormatException('Invalid DEX string length');
+      strings.add(value);
     }
+
+    final typeDescriptors = <String>[];
+    for (var i = 0; i < typeCount; i++) {
+      final stringIndex = u32(typeOffset + i * 4);
+      if (stringIndex >= strings.length) {
+        throw const FormatException('DEX type descriptor string index is invalid');
+      }
+      typeDescriptors.add(strings[stringIndex]);
+    }
+
+    final methodSymbols = <String>[];
+    for (var i = 0; i < methodCount; i++) {
+      final offset = methodOffset + i * 8;
+      final classIndex = u16(offset);
+      final protoIndex = u16(offset + 2);
+      final nameIndex = u32(offset + 4);
+      if (classIndex >= typeDescriptors.length ||
+          protoIndex >= protoCount ||
+          nameIndex >= strings.length) {
+        throw const FormatException('DEX method_id reference is invalid');
+      }
+      methodSymbols.add(
+        '${typeDescriptors[classIndex]}->${strings[nameIndex]}',
+      );
+    }
+
+    final classDescriptors = <String>[];
+    final superDescriptors = <String>[];
+    for (var i = 0; i < classCount; i++) {
+      final offset = classOffset + i * 32;
+      final classIndex = u32(offset);
+      final superIndex = u32(offset + 8);
+      if (classIndex >= typeDescriptors.length ||
+          (superIndex != 0xffffffff && superIndex >= typeDescriptors.length)) {
+        throw const FormatException('DEX class_def type reference is invalid');
+      }
+      classDescriptors.add(typeDescriptors[classIndex]);
+      superDescriptors.add(
+        superIndex == 0xffffffff ? '' : typeDescriptors[superIndex],
+      );
+    }
+
     return AndroidDexInspection(
       stringCount: stringCount,
       classCount: classCount,
       strings: List.unmodifiable(strings),
+      typeDescriptors: List.unmodifiable(typeDescriptors),
+      classDescriptors: List.unmodifiable(classDescriptors),
+      superDescriptors: List.unmodifiable(superDescriptors),
+      methodSymbols: List.unmodifiable(methodSymbols),
     );
   }
 }
