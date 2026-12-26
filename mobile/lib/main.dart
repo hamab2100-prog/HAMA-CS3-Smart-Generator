@@ -104,10 +104,14 @@ class ApkReport {
     required this.assets, required this.nativeLibs, required this.manifest,
     required this.signals, required this.manifestDecoded, required this.packageName, required this.versionName,
     required this.versionCode, required this.applicationLabel,
-    required this.permissions, required this.activities});
+    required this.permissions, required this.activities,
+    required this.pluginEntryClasses, required this.providerClasses,
+    required this.providerHooks, required this.registrationReferences});
   final String fileName, size, sha;
   final int entries, resources, assets, nativeLibs;
   final List<String> dex, signals, permissions, activities;
+  final List<String> pluginEntryClasses, providerClasses, registrationReferences;
+  final Map<String, List<String>> providerHooks;
   final bool manifest;
   final bool manifestDecoded;
   final String? packageName, versionName, versionCode, applicationLabel;
@@ -235,6 +239,10 @@ class _AnalysisPageState extends State<AnalysisPage> {
         applicationLabel: inspection.applicationLabel,
         permissions: inspection.permissions,
         activities: inspection.activities,
+        pluginEntryClasses: inspection.cloudstreamProfile.pluginEntryClasses,
+        providerClasses: inspection.cloudstreamProfile.providerClasses,
+        providerHooks: inspection.cloudstreamProfile.providerHooks,
+        registrationReferences: inspection.cloudstreamProfile.registrationReferences,
       );
       if (!mounted) return;
       setState(() { report = result; analysis = 1; analysisText = 'اكتمل الفحص البنيوي الأولي'; busy = false; });
@@ -270,6 +278,15 @@ class _AnalysisPageState extends State<AnalysisPage> {
           'manifest_decoded': r.manifestDecoded,
           'permissions': r.permissions,
           'activities': r.activities,
+          'cloudstream_structure': {
+            'plugin_entry_classes': r.pluginEntryClasses,
+            'main_api_provider_classes': r.providerClasses,
+            'provider_declared_hooks': r.providerHooks,
+            'registration_method_references': r.registrationReferences,
+            'status': r.pluginEntryClasses.isNotEmpty && r.providerClasses.isNotEmpty
+                ? 'STRUCTURE_PRESENT'
+                : 'STRUCTURE_NOT_CONFIRMED',
+          },
         },
         'static_indicators': r.signals,
         'limitations': ['Not an installable Cloudstream .cs3 plugin.',
@@ -453,6 +470,12 @@ class _Report extends StatelessWidget {
           : 'غير موجود'),
       _Info('الصلاحيات', report.permissions.length.toString()),
       _Info('مكونات Activity', report.activities.length.toString()),
+      _Info('Cloudstream Plugin', report.pluginEntryClasses.isEmpty
+          ? 'غير مكتشف' : report.pluginEntryClasses.length.toString()),
+      _Info('Cloudstream MainAPI', report.providerClasses.isEmpty
+          ? 'غير مكتشف' : report.providerClasses.length.toString()),
+      _Info('دوال Provider المعلنة', report.providerHooks.values
+          .fold<int>(0, (sum, hooks) => sum + hooks.length).toString()),
       _Info('SHA-256', report.sha.substring(0, 24) + '…'),
       const SizedBox(height: 12),
       const Text('المؤشرات المكتشفة', style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
