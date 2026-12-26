@@ -41,6 +41,9 @@ jobs:
         run: |
           flutter create --project-name hama_cs3_smart_generator --platforms=android --org com.hama.cs3 mobile_build
           sed -i 's/android:label="hama_cs3_smart_generator"/android:label="HAMA CS3 Smart Generator"/' mobile_build/android/app/src/main/AndroidManifest.xml
+          # file_picker's Android lifecycle dependency requires compileSdk 36+.
+          grep -q 'compileSdk = flutter.compileSdkVersion' mobile_build/android/app/build.gradle.kts
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' mobile_build/android/app/build.gradle.kts
           cp source/mobile/pubspec.yaml mobile_build/pubspec.yaml
           rm -rf mobile_build/lib mobile_build/test
           cp -R source/mobile/lib mobile_build/lib
