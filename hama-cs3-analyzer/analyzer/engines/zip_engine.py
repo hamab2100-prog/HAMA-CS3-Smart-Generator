@@ -197,7 +197,7 @@ class ZipAnalyzerEngine(AnalyzerEngine):
                         json_assets.append(fname)
 
                     low = fname.lower()
-                    if any(k in low for k in ("exo", "media3", "vlc", "ffmpeg", "hls", "dash", "player", "iptv", "m3u")):
+                    if _MEDIA_HINT_RE.search(fname):
                         media_hints.append(fname)
 
                 has_v2plus_signing_block = _has_apk_signing_block(apk_path, zf.start_dir)
