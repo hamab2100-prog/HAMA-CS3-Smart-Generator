@@ -73,6 +73,9 @@ jobs:
       - name: Run synthetic CS3 runtime configuration tests
         working-directory: hama-cs3-analyzer
         run: python -m unittest tests.test_cs3_runtime -v
+      - name: Run native 64 TV CS3 package tests
+        working-directory: hama-cs3-analyzer
+        run: python -m unittest tests.test_cs3_64tv -v
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
