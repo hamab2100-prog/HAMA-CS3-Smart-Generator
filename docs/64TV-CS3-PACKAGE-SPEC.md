@@ -30,3 +30,28 @@ This format is distinct from Cloudstream CS3. A `.cs3` file is a ZIP package con
 `python -m analyzer.cli verify-64tv-cs3 ./out_64tv/General-TV.cs3`
 
 Static APK analysis alone normally produces `BLOCKED` or `PARTIAL`. A live content catalog requires independently collected, authorized evidence (for example, user-provided response captures) and verified schemas.
+
+## Authorized HAR ingestion
+
+The generator can enrich an APK analysis report using a HAR file captured from an app and account/session that the operator is authorized to test. It does not run the app, make outbound requests, or bypass certificate pinning.
+
+```bash
+python -m analyzer.cli analyze-artifact ./General-TV.apk --out-dir ./analysis
+python -m analyzer.cli ingest-64tv-har ./authorized-session.har \
+  --base-report ./analysis/universal_analysis.json \
+  --out ./analysis/64tv_enriched.json
+python -m analyzer.cli generate-64tv-cs3 ./analysis/64tv_enriched.json \
+  --out-dir ./out_64tv
+python -m analyzer.cli verify-64tv-cs3 ./out_64tv/General-TV.cs3
+```
+
+The HAR importer:
+- Reads only successful HTTPS response bodies (JSON and M3U).
+- Recognizes named arrays for categories, channels, movies, series, seasons and episodes.
+- Retains a small allow-list of catalog fields and HTTPS image/media URLs.
+- Drops request/response headers, cookies, authorization values and query strings.
+- Omits source-operation declarations when the request URL contains query parameters, because those parameters may be required to reproduce the call.
+- Marks a source operation as requiring a host-managed user session when authentication headers were observed; it never copies their values.
+- Does not infer undocumented request bodies, pagination, refresh tokens or player behavior.
+
+A successful HAR extraction is evidence from that capture, not proof that an endpoint is permanently available. Signed playback URLs and URLs with token-like query parameters are intentionally omitted. The 64 TV host must still implement the declared connector and user-session handling.
