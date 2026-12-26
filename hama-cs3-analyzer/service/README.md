@@ -35,3 +35,19 @@ Progress values are advanced only after the corresponding subprocess stage compl
 ## Output truthfulness
 
 The ZIP is named `HAMA-CS3-PREPARATION.zip`, never `.cs3`. It contains a source scaffold and a status file that identifies whether integration preflight is blocked. A valid Cloudstream CS3 requires an app-specific implementation, successful Kotlin/Gradle packaging, structural archive validation, and acceptance in Cloudstream. This service does not claim any of those runtime outcomes.
+
+
+## Restricted Docker Compose deployment
+
+From `hama-cs3-analyzer/`, create a strong token outside Git and export it in the shell:
+
+```sh
+export HAMA_API_TOKENS="$(openssl rand -hex 32)"
+docker compose up -d --build
+```
+
+The compose profile binds the API only to host loopback (127.0.0.1:8000), uses a persistent job volume, read-only root filesystem, a no-exec temporary filesystem, dropped Linux capabilities, no-new-privileges, process/memory/CPU limits, and an internal Docker network with no outbound route. Put a TLS reverse proxy on the host and forward only to 127.0.0.1:8000. Do not expose the raw service port publicly.
+
+Issue a distinct token to each authorized user by maintaining the server-side allowlist. Never place tokens in the mobile build, repository, screenshots, or application defaults. Rotate the allowlist and restart the service to revoke a token.
+
+This is a single-container/single-process deployment profile; do not scale replicas against the same SQLite job store. A production multi-instance deployment needs a shared transactional database and durable queue before horizontal scaling.
