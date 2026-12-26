@@ -13,6 +13,13 @@ Isolated cloud-side **static APK analysis system** designed according to the app
 
 Unavailable external engines are reported honestly; they are never fabricated as passing.
 
+
+## Package-agnostic application and playback evidence
+
+JADX source prioritization uses classes discovered from the APK's own manifest-package DEX inventory. The analyzer does not prioritize a fixed vendor or sample application namespace. If structural class targets are unavailable, it falls back to the bounded decompiled source set while excluding common third-party dependency namespaces.
+
+Playback architecture reports separate static candidates for external VIEW/URI/MIME handoff, WebView media interception with a WebResourceResponse, known embedded player libraries, and native MediaExtractor/MediaCodec/render-surface pipelines. These remain **INFERRED** candidates: they do not prove a live stream, an extractable URL, or Cloudstream compatibility. Cloudstream capability remains UNKNOWN until an authorized data-flow and runtime integration is independently verified.
+
 ## Security & Privacy
 - APKs are inspected statically and are never executed.
 - API keys, tokens, passwords, cookies, and presigned query strings are redacted.
