@@ -44,6 +44,8 @@ def build_android_architecture_profile(report: dict[str, Any]) -> dict[str, Any]
         if not isinstance(finding, dict):
             continue
         domains.add(_enum_value(finding.get("domain")))
+        if finding.get("engine"):
+            evidence_sources.add(str(finding["engine"]))
         corpus_parts.extend((
             _text(finding.get("title")),
             _text(finding.get("detail")),
@@ -63,10 +65,10 @@ def build_android_architecture_profile(report: dict[str, Any]) -> dict[str, Any]
     providers = _items(apk.get("providers"))
     native_abis = _items(apk.get("native_abis"))
 
-    webview_signal = bool(re.search(r"\\b(webview|chromium|android\\.webkit)\\b", full_text))
+    webview_signal = bool(re.search(r"\b(webview|chromium|android\.webkit)\b", full_text))
     native_ui_signal = bool(re.search(
-        r"\\b(androidx\\.appcompat|androidx\\.compose|recyclerview|fragmentactivity|"
-        r"constraintlayout|materialcomponents)\\b", full_text
+        r"\b(androidx\.appcompat|androidx\.compose|recyclerview|fragmentactivity|"
+        r"constraintlayout|materialcomponents)\b", full_text
     ))
     if webview_signal and native_ui_signal:
         presentation = "HYBRID_OR_WEBVIEW_INDICATED"
@@ -77,9 +79,13 @@ def build_android_architecture_profile(report: dict[str, Any]) -> dict[str, Any]
     else:
         presentation = "UNKNOWN"
 
-    if re.search(r"\\b(exoplayer|media3|vlc|ijkplayer)\\b", full_text):
+    playback_summary = report.get("playback_summary") if isinstance(report.get("playback_summary"), dict) else {}
+    detected_players = _items(playback_summary.get("players_detected"))
+    if detected_players:
+        playback = "PLAYER_COMPONENTS_REPORTED_STATICALLY"
+    elif re.search(r"\b(exoplayer|media3|vlc|ijkplayer)\b", full_text):
         playback = "EMBEDDED_PLAYER_LIBRARY_INDICATED"
-    elif re.search(r"\\b(external player|explicit intent|intent extras|player package)\\b", full_text):
+    elif re.search(r"\b(external player|explicit intent|intent extras|player package)\b", full_text):
         playback = "EXTERNAL_PLAYER_HANDOFF_INDICATED"
     elif "PLAYBACK" in domains:
         playback = "PLAYBACK_REFERENCES_FOUND_MODEL_UNKNOWN"
@@ -89,12 +95,12 @@ def build_android_architecture_profile(report: dict[str, Any]) -> dict[str, Any]
     network = (
         "NETWORK_LAYER_REFERENCES_FOUND"
         if domains.intersection({"API_CLIENT", "NETWORK_REPO", "NETWORK"})
-        or re.search(r"\\b(okhttp|retrofit|httpurlconnection|graphql)\\b", full_text)
+        or re.search(r"\b(okhttp|retrofit|httpurlconnection|graphql)\b", full_text)
         else "UNKNOWN"
     )
     persistence = (
         "LOCAL_PERSISTENCE_REFERENCES_FOUND"
-        if "LOCAL_DATABASE" in domains or re.search(r"\\b(roomdatabase|sqlite|sharedpreferences)\\b", full_text)
+        if "LOCAL_DATABASE" in domains or re.search(r"\b(roomdatabase|sqlite|sharedpreferences)\b", full_text)
         else "UNKNOWN"
     )
 
