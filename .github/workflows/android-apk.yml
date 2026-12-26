@@ -47,10 +47,15 @@ jobs:
           cp source/mobile/pubspec.yaml mobile_build/pubspec.yaml
           rm -rf mobile_build/lib mobile_build/test
           cp -R source/mobile/lib mobile_build/lib
-          cp -R source/mobile/test mobile_build/test\n          mkdir -p mobile_build/assets\n          base64 --decode source/mobile/assets/hama_logo.jpg.b64 > mobile_build/assets/hama_logo.jpg
+          cp -R source/mobile/test mobile_build/test
+          mkdir -p mobile_build/assets
+          cp source/mobile/assets/hama_logo.jpg.b64 mobile_build/assets/hama_logo.jpg
       - name: Resolve dependencies
         working-directory: mobile_build
-        run: |\n          flutter pub get\n          dart run flutter_launcher_icons\n          dart run flutter_native_splash:create
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+          dart run flutter_native_splash:create
       - name: Analyze Dart source
         working-directory: mobile_build
         run: dart analyze lib test
