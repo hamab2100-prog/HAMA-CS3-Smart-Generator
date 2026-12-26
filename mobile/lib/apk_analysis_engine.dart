@@ -27,11 +27,17 @@ class DexStaticEvidence {
     required this.classCount,
     required this.strings,
     required this.dexFiles,
+    required this.classDescriptors,
+    required this.superDescriptors,
+    required this.methodSymbols,
   });
   final int stringCount;
   final int classCount;
   final List<String> strings;
   final List<String> dexFiles;
+  final List<String> classDescriptors;
+  final List<String> superDescriptors;
+  final List<String> methodSymbols;
 }
 
 /// Engine 2: parses DEX string/type/class tables using bounds-checked offsets.
@@ -41,6 +47,9 @@ class DexStaticEngine {
         .where((entry) => RegExp(r'(^|/)classes\d*\.dex$').hasMatch(entry.name))
         .toList(growable: false);
     final strings = <String>[];
+    final classDescriptors = <String>[];
+    final superDescriptors = <String>[];
+    final methodSymbols = <String>[];
     var stringCount = 0;
     var classCount = 0;
     for (final entry in entries) {
@@ -50,12 +59,18 @@ class DexStaticEngine {
       stringCount += result.stringCount;
       classCount += result.classCount;
       strings.addAll(result.strings);
+      classDescriptors.addAll(result.classDescriptors);
+      superDescriptors.addAll(result.superDescriptors);
+      methodSymbols.addAll(result.methodSymbols);
     }
     return DexStaticEvidence(
       stringCount: stringCount,
       classCount: classCount,
       strings: List.unmodifiable(strings),
       dexFiles: List.unmodifiable(entries.map((entry) => entry.name)),
+      classDescriptors: List.unmodifiable(classDescriptors),
+      superDescriptors: List.unmodifiable(superDescriptors),
+      methodSymbols: List.unmodifiable(methodSymbols),
     );
   }
 }
@@ -139,7 +154,20 @@ class ApkAnalysisEngine {
       ...capabilities,
       'سلاسل DEX المقروءة: ${dex.stringCount}',
       'تعريفات الأصناف في DEX: ${dex.classCount}',
+      'معرّفات الدوال في DEX: ${dex.methodSymbols.length}',
     };
+    if (dex.superDescriptors.contains('Lcom/lagradost/cloudstream3/MainAPI;')) {
+      signals.add('مؤشر وراثة Cloudstream MainAPI');
+    }
+    if (dex.superDescriptors.contains('Lcom/lagradost/cloudstream3/plugins/Plugin;')) {
+      signals.add('مؤشر مدخل Cloudstream Plugin');
+    }
+    final methodNames = dex.methodSymbols.toSet();
+    for (final hook in ['getMainPage', 'search', 'load', 'loadLinks']) {
+      if (methodNames.any((symbol) => symbol.endsWith('->$hook'))) {
+        signals.add('مؤشر دالة Cloudstream: $hook');
+      }
+    }
     if (technologies.isNotEmpty) {
       signals.add('مؤشرات تقنيات: $technologies');
     }
