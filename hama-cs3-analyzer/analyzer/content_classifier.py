@@ -65,6 +65,9 @@ def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
     if kind == "playback_handoff_candidate":
         # A static VIEW/URI/MIME pattern is only an inferred handoff candidate.
         return [ContentDomain.PLAYBACK]
+    if kind == "webview_media_handoff_candidate":
+        # A narrow WebView interception pattern remains an inferred candidate.
+        return [ContentDomain.PLAYBACK]
     if kind == "manifest":
         return [ContentDomain.MANIFEST]
     if kind == "native" or (
