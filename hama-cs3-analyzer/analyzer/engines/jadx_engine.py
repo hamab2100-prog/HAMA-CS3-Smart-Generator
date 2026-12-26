@@ -101,6 +101,23 @@ def _webview_media_candidate(content: str) -> bool:
     return webview_interception and response_construction and media_evidence
 
 
+def _custom_media_pipeline_candidate(content: str) -> bool:
+    """Require linked native extractor, decoder configuration, and render surface."""
+    has_extractor = (
+        "MediaExtractor" in content
+        and bool(re.search(r"\.\s*setDataSource\s*\(", content))
+    )
+    has_decoder = (
+        "MediaCodec" in content
+        and bool(re.search(
+            r"MediaCodec\s*\.\s*createDecoderByType\s*\(|\.\s*configure\s*\(",
+            content,
+        ))
+    )
+    has_surface = bool(re.search(r"\bSurface(?:Holder)?\b", content))
+    return has_extractor and has_decoder and has_surface
+
+
 class JadxEngine(AnalyzerEngine):
     name = "JADX"
     stage = "C_TARGETED_DECOMPILATION"
@@ -221,6 +238,21 @@ class JadxEngine(AnalyzerEngine):
             if "JSONObject" in content and ("getJSONArray(" in content or json_fields):
                 token = "JSONObject"
                 architecture_markers.append(("json_content_mapping", "JSON response parsing is present; observed field names: " + ", ".join(json_fields[:20]), token))
+            if _custom_media_pipeline_candidate(content) and len(raw_signals) < 400:
+                token_match = re.search(r"MediaCodec|MediaExtractor", content)
+                token_index = token_match.start() if token_match else 0
+                raw_signals.append({
+                    "engine": self.name,
+                    "kind": "custom_player_handoff_candidate",
+                    "confidence": "INFERRED",
+                    "file": f"sources/{rel}",
+                    "line": _source_line_number(content, token_index),
+                    "symbol": f"{class_sym}::custom_media_pipeline_candidate",
+                    "text": redact_text(
+                        "A class contains linked MediaExtractor data-source, MediaCodec decoder, "
+                        "and rendering-surface indicators; a custom native media pipeline is a candidate only."
+                    ),
+                })
             if _webview_media_candidate(content) and len(raw_signals) < 400:
                 token_match = re.search(r"(?:\.|\b)shouldInterceptRequest\s*\(", content)
                 token_index = token_match.start() if token_match else 0
