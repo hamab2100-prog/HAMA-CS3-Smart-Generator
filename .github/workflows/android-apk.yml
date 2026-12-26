@@ -7,6 +7,10 @@ on:
       - "mobile/**"
       - ".github/workflows/android-apk.yml"
 
+concurrency:
+  group: hama-cs3-android-apk-build
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
