@@ -15,8 +15,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from typing import Any
 
+ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 SENSITIVE_NAME = re.compile(r"(token|password|passwd|secret|authorization|cookie|session|api[_-]?key|private)", re.I)
-CONFIG_NAME = re.compile(r"(website|web[_-]?url|site|domain|host|base[_-]?url|server|endpoint|remote[_-]?config)", re.I)
+CONFIG_NAME = re.compile(
+    r"(?:^|[._-])(website|web[_-]?url|site[_-]?url|site|domain|host|base[_-]?url|"
+    r"server[_-]?url|endpoint|remote[_-]?config|firebase[_-]?database[_-]?url)(?:$|[._-])",
+    re.I,
+)
 URL_RE = re.compile(r"https?://[^\s'\"<>]+", re.I)
 TEXT_EXTENSIONS = {".xml", ".json", ".properties", ".txt", ".html", ".js", ".conf"}
 
@@ -67,18 +72,22 @@ def _extract_file(path: Path, root: Path) -> list[dict[str, Any]]:
     except OSError:
         return records
     pairs: list[tuple[str, str]] = []
+
     if suffix == ".xml":
         try:
             tree = ET.fromstring(raw)
+            is_manifest = rel == "AndroidManifest.xml"
             for element in tree.iter():
-                name = element.attrib.get("name") or element.attrib.get("key") or element.tag.rsplit("}", 1)[-1]
-                value = "".join(element.itertext())
-                if _safe_name(name):
-                    pairs.append((name, value))
-                for attr, attr_value in element.attrib.items():
-                    short = attr.rsplit("}", 1)[-1]
-                    if _safe_name(short):
-                        pairs.append((f"{name}@{short}", attr_value))
+                tag = element.tag.rsplit("}", 1)[-1]
+                if is_manifest and tag == "meta-data":
+                    name = element.attrib.get(ANDROID_NS + "name", "")
+                    value = element.attrib.get(ANDROID_NS + "value", "")
+                    if _safe_name(name):
+                        pairs.append((name, value))
+                elif not is_manifest and tag in {"string", "string-array", "plurals", "item"}:
+                    name = element.attrib.get("name", "")
+                    if _safe_name(name):
+                        pairs.append((name, "".join(element.itertext())))
         except ET.ParseError:
             return records
     elif suffix == ".json":
@@ -92,19 +101,21 @@ def _extract_file(path: Path, root: Path) -> list[dict[str, Any]]:
                 key, value = line.split("=", 1)
                 if _safe_name(key.strip()):
                     pairs.append((key.strip(), value.strip()))
-    else:
+    elif rel.startswith(("assets/", "res/raw/")):
         pairs = [("file_content", raw)]
 
     for name, value in pairs[:1000]:
         if not _safe_name(name):
             continue
         classified = _classify_value(value)
-        if CONFIG_NAME.search(name) or any(classified.values()):
+        firebase_in_name = bool(re.search(r"firebase", name, re.I))
+        if CONFIG_NAME.search(name) or any(classified.values()) or firebase_in_name:
             records.append({
                 "file": rel,
                 "resource_name": name[:160],
                 "config_key_candidate": bool(CONFIG_NAME.search(name)),
                 **classified,
+                "firebase_reference_present": classified["firebase_reference_present"] or firebase_in_name,
             })
         if len(records) >= 300:
             break
@@ -114,7 +125,9 @@ def _extract_file(path: Path, root: Path) -> list[dict[str, Any]]:
 def build_audit(root: Path) -> dict[str, Any]:
     files = [
         path for path in root.rglob("*")
-        if path.is_file() and path.suffix.lower() in TEXT_EXTENSIONS
+        if path.is_file()
+        and path.suffix.lower() in TEXT_EXTENSIONS
+        and not path.relative_to(root).as_posix().startswith("original/")
     ]
     records: list[dict[str, Any]] = []
     for path in sorted(files):
