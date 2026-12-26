@@ -102,13 +102,14 @@ class ApkReport {
   const ApkReport({required this.fileName, required this.size, required this.sha,
     required this.entries, required this.dex, required this.resources,
     required this.assets, required this.nativeLibs, required this.manifest,
-    required this.signals, required this.packageName, required this.versionName,
+    required this.signals, required this.manifestDecoded, required this.packageName, required this.versionName,
     required this.versionCode, required this.applicationLabel,
     required this.permissions, required this.activities});
   final String fileName, size, sha;
   final int entries, resources, assets, nativeLibs;
   final List<String> dex, signals, permissions, activities;
   final bool manifest;
+  final bool manifestDecoded;
   final String? packageName, versionName, versionCode, applicationLabel;
 }
 class EvidencePackage {
@@ -226,6 +227,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
         assets: inspection.assets,
         nativeLibs: inspection.nativeLibraries,
         manifest: inspection.hasManifest,
+        manifestDecoded: inspection.manifestDecoded,
         signals: inspection.signals,
         packageName: inspection.packageName,
         versionCode: inspection.versionCode,
@@ -431,7 +433,9 @@ class _Report extends StatelessWidget {
       _Info('عناصر الحزمة', report.entries.toString()), _Info('ملفات DEX', report.dex.length.toString()),
       _Info('ملفات الموارد', report.resources.toString()), _Info('ملفات Assets', report.assets.toString()),
       _Info('مكتبات Native', report.nativeLibs.toString()),
-      _Info('AndroidManifest', report.manifest ? 'تمت قراءته' : 'غير موجود'),
+      _Info('AndroidManifest', report.manifest
+          ? (report.manifestDecoded ? 'موجود ومفكوك' : 'موجود دون فك')
+          : 'غير موجود'),
       _Info('الصلاحيات', report.permissions.length.toString()),
       _Info('مكونات Activity', report.activities.length.toString()),
       _Info('SHA-256', report.sha.substring(0, 24) + '…'),
