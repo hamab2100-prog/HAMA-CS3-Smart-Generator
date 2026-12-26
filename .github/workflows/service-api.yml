@@ -15,9 +15,6 @@ jobs:
   service-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: source/hama-cs3-analyzer
     steps:
       - name: Download repository source archive
         env:
@@ -35,13 +32,17 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install analyzer and API dependencies
+        working-directory: source/hama-cs3-analyzer
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install -r service/requirements.txt
       - name: Run analyzer regression suite
+        working-directory: source/hama-cs3-analyzer
         run: python -m unittest discover -s tests -v
       - name: Run service API tests
+        working-directory: source/hama-cs3-analyzer
         run: python -m unittest tests.test_service_api -v
       - name: Build service container
+        working-directory: source/hama-cs3-analyzer
         run: docker build -f service/Dockerfile -t hama-cs3-service:test .
