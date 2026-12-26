@@ -50,3 +50,34 @@ void main() {
     expect(result.signals, contains('مؤشرات وظيفة البحث'));
   });
 }
+  test('recognizes Cloudstream Plugin and MainAPI class hierarchy and hooks', () {
+    final dex = DexStaticEvidence(
+      stringCount: 0,
+      classCount: 2,
+      strings: const [],
+      dexFiles: const ['classes.dex'],
+      classDescriptors: const [
+        'Lorg/example/PluginEntry;',
+        'Lorg/example/Provider;',
+      ],
+      superDescriptors: const [
+        'Lcom/lagradost/cloudstream3/plugins/Plugin;',
+        'Lcom/lagradost/cloudstream3/MainAPI;',
+      ],
+      methodSymbols: const [
+        'Lcom/lagradost/cloudstream3/plugins/Plugin;->registerMainAPI',
+      ],
+      declaredMethodSymbols: const [
+        'Lorg/example/PluginEntry;->load',
+        'Lorg/example/Provider;->search',
+        'Lorg/example/Provider;->loadLinks',
+      ],
+    );
+    final profile = CloudstreamStructureEngine.inspect(dex);
+    expect(profile.pluginEntryClasses, ['Lorg/example/PluginEntry;']);
+    expect(profile.providerClasses, ['Lorg/example/Provider;']);
+    expect(profile.providerHooks['Lorg/example/Provider;'],
+        containsAll(['search', 'loadLinks']));
+    expect(profile.registrationReferences, hasLength(1));
+  });
+
