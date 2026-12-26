@@ -55,6 +55,14 @@ class AndroguardEngine(AnalyzerEngine):
 
         start = time.monotonic()
         try:
+            # Androguard's default Loguru verbosity can emit enormous per-class
+            # traces for production APKs. Keep CI/UI logs bounded while preserving
+            # parser exceptions and our structured EngineRun diagnostics.
+            try:
+                from loguru import logger
+                logger.disable("androguard")
+            except Exception:
+                pass
             from androguard.misc import AnalyzeAPK  # type: ignore
 
             a, d_list, _dx = AnalyzeAPK(str(apk_path))
