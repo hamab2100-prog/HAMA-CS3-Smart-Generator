@@ -1,11 +1,67 @@
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from analyzer.content_classifier import classify_signals, summarize_playback
-from analyzer.engines.jadx_engine import _external_media_intent_candidate
+from analyzer.engines.jadx_engine import JadxEngine, _external_media_intent_candidate
 from analyzer.playback_architecture import build_playback_architecture
 
 
 class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
+    def test_jadx_engine_emits_generic_webview_and_custom_pipeline_signals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            work = root / "work"
+            sources = work / "jadx_out" / "sources" / "org" / "example" / "media"
+            sources.mkdir(parents=True)
+            webview = sources / "MediaBridge.java"
+            webview.write_text("""
+                class MediaBridge extends WebViewClient {
+                    public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        return new WebResourceResponse("video/mp4", "UTF-8", stream);
+                    }
+                }
+            """, encoding="utf-8")
+            native = sources / "CustomDecoder.java"
+            native.write_text("""
+                class CustomDecoder {
+                    MediaExtractor extractor = new MediaExtractor();
+                    MediaCodec decoder = MediaCodec.createDecoderByType(mime);
+                    void configure() {
+                        extractor.setDataSource(uri);
+                        decoder.configure(format, surface, null, 0);
+                        Surface surface = holder.getSurface();
+                    }
+                }
+            """, encoding="utf-8")
+
+            def fake_run(command, *, timeout_seconds):
+                return (0, "", "", 5)
+
+            engine = JadxEngine()
+            with patch("analyzer.engines.jadx_engine.find_binary", return_value="jadx"), \
+                 patch("analyzer.engines.jadx_engine.run_bounded", side_effect=fake_run), \
+                 patch.object(engine, "detect_version", return_value="synthetic-jadx"):
+                output = engine.analyze(
+                    root / "synthetic.apk",
+                    work,
+                    target_packages=[
+                        "org.example.media.MediaBridge",
+                        "org.example.media.CustomDecoder",
+                    ],
+                )
+
+            self.assertEqual("PASS", output.run.status.value)
+            kinds = {item["kind"] for item in output.raw_signals}
+            self.assertIn("webview_media_handoff_candidate", kinds)
+            self.assertIn("custom_player_handoff_candidate", kinds)
+            self.assertTrue(all(item["confidence"] == "INFERRED" for item in output.raw_signals
+                                if item["kind"] in {
+                                    "webview_media_handoff_candidate",
+                                    "custom_player_handoff_candidate",
+                                }))
+
     def test_explicit_media_view_handoff_is_a_candidate(self):
         source = """
             Intent intent = new Intent(Intent.ACTION_VIEW);
