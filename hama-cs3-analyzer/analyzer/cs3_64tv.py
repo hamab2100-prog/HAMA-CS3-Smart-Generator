@@ -10,7 +10,8 @@ import json
 import re
 import zipfile
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
+import stat
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -227,7 +228,7 @@ def verify_64tv_package(path: str | Path) -> dict[str, Any]:
             data = {}
             for info in infos:
                 pure = PurePosixPath(info.filename)
-                if pure.is_absolute() or ".." in pure.parts or "\\\\" in info.filename or info.is_dir():
+                if pure.is_absolute() or PureWindowsPath(info.filename).is_absolute() or ".." in pure.parts or "\\" in info.filename or ":" in pure.parts[0] or stat.S_ISLNK(info.external_attr >> 16) or info.is_dir():
                     errors.append("UNSAFE_PATH")
                     continue
                 if info.file_size > MAX_ENTRY:
@@ -246,10 +247,23 @@ def verify_64tv_package(path: str | Path) -> dict[str, Any]:
             manifest = json.loads(data["manifest.json"].decode("utf-8"))
             if manifest.get("format") != FORMAT or manifest.get("schema_version") != SCHEMA_VERSION:
                 errors.append("FORMAT_OR_SCHEMA_MISMATCH")
-            expected = {entry["path"]: entry for entry in manifest.get("files", [])}
+            manifest_files = manifest.get("files", [])
+            if not isinstance(manifest_files, list):
+                errors.append("INVALID_MANIFEST_FILES")
+                manifest_files = []
+            expected = {}
+            for entry in manifest_files:
+                if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+                    errors.append("INVALID_MANIFEST_ENTRY")
+                    continue
+                if entry["path"] in expected:
+                    errors.append("DUPLICATE_MANIFEST_PATH")
+                expected[entry["path"]] = entry
             for name, entry in expected.items():
                 if name not in data:
                     errors.append("MANIFEST_FILE_MISSING:" + name)
+                elif len(data[name]) != entry.get("size"):
+                    errors.append("SIZE_MISMATCH:" + name)
                 elif hashlib.sha256(data[name]).hexdigest() != entry.get("sha256"):
                     errors.append("HASH_MISMATCH:" + name)
             if set(expected) != (set(data) - {"manifest.json"}):

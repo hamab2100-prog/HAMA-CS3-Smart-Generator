@@ -183,6 +183,7 @@ def enrich_report_from_har(har: dict[str, Any], base_report: dict[str, Any] | No
                 if identity:
                     seen[domain].add(identity)
     accepted_responses = 0
+    seen_operations = set()
     for index, entry in enumerate(entries):
         if not isinstance(entry, dict):
             continue
@@ -220,6 +221,9 @@ def enrich_report_from_har(har: dict[str, Any], base_report: dict[str, Any] | No
         if is_m3u:
             domain = "channels"
             records = _parse_m3u(body)
+            for category_name in sorted({str(item.get("category")) for item in records if item.get("category")}):
+                category_id = "m3u-" + re.sub(r"[^a-z0-9]+", "-", category_name.lower()).strip("-")
+                catalog["categories"].append({"id": category_id, "name": category_name})
             connector = "M3U"
         else:
             try:
@@ -255,13 +259,16 @@ def enrich_report_from_har(har: dict[str, Any], base_report: dict[str, Any] | No
             accepted_responses += 1
         # Query parameters are deliberately not copied into packages. If present,
         # the endpoint declaration is omitted because those parameters may be required.
-        if not parsed.query and not parsed.fragment and (parsed.hostname and path.startswith("/")):
+        endpoint = f"https://{parsed.netloc}{path}"
+        operation_key = (method, endpoint, connector)
+        if not parsed.query and not parsed.fragment and parsed.hostname and path.startswith("/") and operation_key not in seen_operations:
+            seen_operations.add(operation_key)
             operations.append({
                 "id": f"har-{index}",
                 "capability": domain.upper() if domain else "CATALOG_RESPONSE",
-                "connector": connector if body else "REST_JSON",
+                "connector": connector,
                 "method": method,
-                "endpoint": f"https://{parsed.netloc}{path}",
+                "endpoint": endpoint,
                 "evidence_status": "CONFIRMED",
                 "auth_mode": "USER_SESSION_REQUIRED" if auth_required else "NONE",
             })
