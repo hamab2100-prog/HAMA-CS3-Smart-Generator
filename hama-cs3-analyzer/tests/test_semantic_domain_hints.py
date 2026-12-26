@@ -82,6 +82,18 @@ class SemanticDomainHintTests(unittest.TestCase):
         playback = next(item for item in findings if item.domain == ContentDomain.PLAYBACK)
         self.assertEqual(playback.confidence, Confidence.INFERRED)
 
+    def test_media_format_in_architecture_symbol_is_not_confirmed_playback(self):
+        findings = classify_signals([{
+            "engine": "JADX",
+            "kind": "application_architecture",
+            "confidence": "CONFIRMED",
+            "file": "sources/p000/MediaDto.java",
+            "symbol": "p000.MediaDto::m3u8",
+            "text": "A media format token is referenced in a model class.",
+        }])
+        playback = next(item for item in findings if item.domain == ContentDomain.PLAYBACK)
+        self.assertEqual(playback.confidence, Confidence.INFERRED)
+
     def test_non_architecture_signals_do_not_use_model_hints(self):
         hints = _semantic_model_hints({
             "kind": "jadx_symbol",
