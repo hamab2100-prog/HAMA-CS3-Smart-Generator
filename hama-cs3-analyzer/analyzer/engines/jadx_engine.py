@@ -152,10 +152,10 @@ class JadxEngine(AnalyzerEngine):
                 architecture_markers.append(("remote_configuration", "A Firebase-backed remote configuration/data dependency is referenced."))
             if "SharedPreferences" in content and ("getString(" in content or "putString(" in content):
                 architecture_markers.append(("local_configuration_storage", "Application configuration is read from or written to local preferences."))
-            if "System.loadLibrary(" in content and re.search(r"native\\s+\\w+", content):
+            if "System.loadLibrary(" in content and re.search(r"native\s+\w+", content):
                 architecture_markers.append(("native_runtime_boundary", "A native library and native method boundary is present; its internal behavior is not inferred."))
             json_fields = sorted(set(re.findall(
-                r'\\.getString\\(\\s*["\\']([A-Za-z0-9_]{1,48})["\\']\\s*\\)',
+                r"\.getString\(\s*['\"]([A-Za-z0-9_]{1,48})['\"]\s*\)",
                 content
             )))
             if "JSONObject" in content and ("getJSONArray(" in content or json_fields):
