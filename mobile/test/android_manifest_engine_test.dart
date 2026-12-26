@@ -12,7 +12,7 @@ Uint8List _axmlFixture() {
   final encoded = <List<int>>[];
   for (final value in strings) {
     final bytes = value.codeUnits;
-    encoded.add([bytes.length, ...bytes, 0]);
+    encoded.add([bytes.length, bytes.length, ...bytes, 0]);
   }
   final poolHeader = 28;
   final offsets = <int>[];
