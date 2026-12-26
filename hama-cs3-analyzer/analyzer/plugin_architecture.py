@@ -43,6 +43,25 @@ ENGINES = [
 def build_plugin_architecture(report: dict[str, Any]) -> dict[str, Any]:
     """Describe the generic plugin shape without copying app-specific secrets or endpoints."""
     apk = report.get("apk") if isinstance(report, dict) else {}
+    findings = report.get("findings", []) if isinstance(report, dict) else []
+    architecture_findings = [
+        item for item in findings
+        if isinstance(item, dict)
+        and (item.get("metadata") or {}).get("signal_kind") == "application_architecture"
+    ]
+    architecture_markers = {
+        str((item.get("evidence") or [{}])[0].get("symbol", "")).rsplit("::", 1)[-1]
+        for item in architecture_findings
+    }
+    observed_architecture = [
+        {
+            "domain": str(item.get("domain", "UNKNOWN")),
+            "title": str(item.get("title", ""))[:180],
+            "detail": str(item.get("detail", ""))[:500],
+            "evidence_file": str((item.get("evidence") or [{}])[0].get("file_path", ""))[:240],
+        }
+        for item in architecture_findings[:30]
+    ]
     return {
         "schema": SCHEMA,
         "reference_pattern": "Cloudstream Plugin -> load(Context) -> registerMainAPI(MainAPI)",
@@ -58,6 +77,7 @@ def build_plugin_architecture(report: dict[str, Any]) -> dict[str, Any]:
         },
         "content_types": list(CONTENT_TYPES),
         "data_models": list(DATA_MODELS),
+        "observed_application_architecture": observed_architecture,
         "engines": [dict(item) for item in ENGINES],
         "runtime_requirements": {
             "network_operations": "CONFIRMED_EVIDENCE_ONLY",
