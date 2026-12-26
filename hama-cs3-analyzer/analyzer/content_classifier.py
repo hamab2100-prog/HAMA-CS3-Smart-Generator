@@ -50,8 +50,7 @@ def _is_application_code_signal(signal: Dict[str, Any]) -> bool:
         "dex:p000/",
         "smali/com/t4w/ostora516/",
         "smali/p000/",
-        "smali_classes",
-    ))
+    )) or bool(re.match(r"smali_classes\d+/(?:com/t4w/ostora516|p000)/", path))
 
 
 def _normalize_for_match(text: str) -> str:
