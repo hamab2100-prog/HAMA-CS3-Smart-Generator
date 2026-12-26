@@ -31,6 +31,7 @@ class DexStaticEvidence {
     required this.classDescriptors,
     required this.superDescriptors,
     required this.methodSymbols,
+    required this.declaredMethodSymbols,
   });
   final int stringCount;
   final int classCount;
@@ -39,6 +40,7 @@ class DexStaticEvidence {
   final List<String> classDescriptors;
   final List<String> superDescriptors;
   final List<String> methodSymbols;
+  final List<String> declaredMethodSymbols;
 }
 
 /// Engine 2: parses DEX string/type/class tables using bounds-checked offsets.
@@ -51,6 +53,7 @@ class DexStaticEngine {
     final classDescriptors = <String>[];
     final superDescriptors = <String>[];
     final methodSymbols = <String>[];
+    final declaredMethodSymbols = <String>[];
     var stringCount = 0;
     var classCount = 0;
     for (final entry in entries) {
@@ -63,6 +66,7 @@ class DexStaticEngine {
       classDescriptors.addAll(result.classDescriptors);
       superDescriptors.addAll(result.superDescriptors);
       methodSymbols.addAll(result.methodSymbols);
+      declaredMethodSymbols.addAll(result.declaredMethodSymbols);
     }
     return DexStaticEvidence(
       stringCount: stringCount,
@@ -72,6 +76,7 @@ class DexStaticEngine {
       classDescriptors: List.unmodifiable(classDescriptors),
       superDescriptors: List.unmodifiable(superDescriptors),
       methodSymbols: List.unmodifiable(methodSymbols),
+      declaredMethodSymbols: List.unmodifiable(declaredMethodSymbols),
     );
   }
 }
@@ -189,10 +194,10 @@ class ApkAnalysisEngine {
     if (dex.superDescriptors.contains('Lcom/lagradost/cloudstream3/plugins/Plugin;')) {
       signals.add('مؤشر مدخل Cloudstream Plugin');
     }
-    final methodNames = dex.methodSymbols.toSet();
+    final methodNames = dex.declaredMethodSymbols.toSet();
     for (final hook in ['getMainPage', 'search', 'load', 'loadLinks']) {
       if (methodNames.any((symbol) => symbol.endsWith('->$hook'))) {
-        signals.add('مؤشر دالة Cloudstream: $hook');
+        signals.add('دالة معلنة تحمل اسم Cloudstream: $hook');
       }
     }
     if (manifestDecodeFailed) {
