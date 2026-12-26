@@ -17,9 +17,9 @@ _DOMAIN_RULES: List[Tuple[ContentDomain, re.Pattern[str]]] = [
     (ContentDomain.EPISODES, re.compile(r"\b(episode|episodes|ep_list)\b", re.I)),
     (ContentDomain.SEARCH, re.compile(r"\b(search|query|filter|lookup)\b", re.I)),
     (ContentDomain.DETAILS, re.compile(r"\b(detail|details|synopsis|overview|metadata)\b", re.I)),
-    (ContentDomain.API_CLIENT, re.compile(r"\b(retrofit|apiservice|httpclient|okhttp|ktor|@GET|@POST|@Query|volley)\b", re.I)),
-    (ContentDomain.NETWORK_REPO, re.compile(r"\b(repository|repo|datasource|remote)\b", re.I)),
-    (ContentDomain.DATA_MODEL, re.compile(r"\b(model|dto|entity|response|schema|gson|moshi|serialization)\b", re.I)),
+    (ContentDomain.API_CLIENT, re.compile(r"\b(retrofit|apiservice|httpclient|http_transport|okhttp|ktor|webview|request_interception|@GET|@POST|@Query|volley)\b", re.I)),
+    (ContentDomain.NETWORK_REPO, re.compile(r"\b(repository|repo|datasource|remote|remote_configuration)\b", re.I)),
+    (ContentDomain.DATA_MODEL, re.compile(r"\b(model|dto|entity|response|schema|json_content_mapping|gson|moshi|serialization)\b", re.I)),
     (ContentDomain.LOCAL_DATABASE, re.compile(r"\b(roomdatabase|dao|sqlite|realm|database)\b", re.I)),
     (
         ContentDomain.PLAYBACK,
