@@ -150,8 +150,7 @@ class _UploadPageState extends State<UploadPage> {
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('APK TO CLOUDSTREAM WORKSPACE', style: TextStyle(color: gold, fontSize: 10, letterSpacing: 1.2)),
           SizedBox(height: 18),
-          Text('من تطبيق حقيقي
-إلى إضافة CS3', style: TextStyle(fontSize: 29, height: 1.25, fontWeight: FontWeight.w900)),
+          Text('من تطبيق حقيقي\\nإلى إضافة CS3', style: TextStyle(fontSize: 29, height: 1.25, fontWeight: FontWeight.w900)),
           SizedBox(height: 10),
           Text('اختر ملف APK للانتقال إلى مساحة التحليل والتحويل. لكل مرحلة شريط تقدم مستقل.',
             style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.7)),
