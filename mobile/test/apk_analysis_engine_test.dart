@@ -49,7 +49,6 @@ void main() {
     expect(result.dexFiles, ['classes.dex', 'classes2.dex']);
     expect(result.signals, contains('مؤشرات وظيفة البحث'));
   });
-}
   test('recognizes Cloudstream Plugin and MainAPI class hierarchy and hooks', () {
     final dex = DexStaticEvidence(
       stringCount: 0,
@@ -80,4 +79,5 @@ void main() {
         containsAll(['search', 'loadLinks']));
     expect(profile.registrationReferences, hasLength(1));
   });
-
+}
+}
