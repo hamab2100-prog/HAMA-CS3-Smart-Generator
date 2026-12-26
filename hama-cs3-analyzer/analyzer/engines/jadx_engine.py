@@ -205,7 +205,7 @@ class JadxEngine(AnalyzerEngine):
                 token = "JSONObject"
                 architecture_markers.append(("json_content_mapping", "JSON response parsing is present; observed field names: " + ", ".join(json_fields[:20]), token))
             if _webview_media_candidate(content) and len(raw_signals) < 400:
-                token_match = re.search(r"\.shouldInterceptRequest\s*\(", content)
+                token_match = re.search(r"(?:\.|\b)shouldInterceptRequest\s*\(", content)
                 token_index = token_match.start() if token_match else 0
                 raw_signals.append({
                     "engine": self.name,
