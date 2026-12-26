@@ -165,7 +165,7 @@ jobs:
                   for index in range(string_count):
                       data_off = struct.unpack_from("<I", dex, string_off + index * 4)[0]
                       _, pos = uleb(dex, data_off)
-                      end = dex.index(b"\\x00", pos)
+                      end = dex.index(b"\x00", pos)
                       strings.append(dex[pos:end].decode("utf-8", errors="replace"))
                   descriptors = []
                   for index in range(type_count):
