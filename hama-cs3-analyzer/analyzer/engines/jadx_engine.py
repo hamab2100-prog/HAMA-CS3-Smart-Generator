@@ -140,29 +140,36 @@ class JadxEngine(AnalyzerEngine):
             matches = sorted(set(_SOURCE_SIGNAL_RE.findall(content)))
             architecture_markers = []
             if "WebViewClient" in content and "shouldInterceptRequest" in content:
-                architecture_markers.append(("webview_request_interception", "WebView request interception is implemented in this app class."))
+                architecture_markers.append(("webview_request_interception", "WebView request interception is implemented in this app class.", "shouldInterceptRequest"))
             if _has_explicit_okhttp_transport_callsite(content):
-                architecture_markers.append(("http_transport", "An explicit OkHttp Call creation/execution site is present in this app class."))
+                token = "newCall" if re.search(r"\\.newCall\\s*\\(", content) else "execute"
+                architecture_markers.append(("http_transport", "An explicit OkHttp Call creation/execution site is present in this app class.", token))
             if "FirebaseFirestore" in content or "FirebaseDatabase" in content:
-                architecture_markers.append(("remote_configuration", "A Firebase-backed remote configuration/data dependency is referenced."))
+                token = "FirebaseFirestore" if "FirebaseFirestore" in content else "FirebaseDatabase"
+                architecture_markers.append(("remote_configuration", "A Firebase-backed remote configuration/data dependency is referenced.", token))
             if "SharedPreferences" in content and ("getString(" in content or "putString(" in content):
-                architecture_markers.append(("local_configuration_storage", "Application configuration is read from or written to local preferences."))
-            if "System.loadLibrary(" in content and re.search(r"native\s+\w+", content):
-                architecture_markers.append(("native_runtime_boundary", "A native library and native method boundary is present; its internal behavior is not inferred."))
+                token = "SharedPreferences"
+                architecture_markers.append(("local_configuration_storage", "Application configuration is read from or written to local preferences.", token))
+            if "System.loadLibrary(" in content and re.search(r"native\\s+\\w+", content):
+                architecture_markers.append(("native_runtime_boundary", "A native library and native method boundary is present; its internal behavior is not inferred.", "System.loadLibrary"))
             json_fields = sorted(set(re.findall(
-                r"\.getString\(\s*['\"]([A-Za-z0-9_]{1,48})['\"]\s*\)",
+                r"\\.getString\\(\\s*['\\"]([A-Za-z0-9_]{1,48})['\\"]\\s*\\)",
                 content
             )))
             if "JSONObject" in content and ("getJSONArray(" in content or json_fields):
-                architecture_markers.append(("json_content_mapping", "JSON response parsing is present; observed field names: " + ", ".join(json_fields[:20])))
-            for marker, detail in architecture_markers:
+                token = "JSONObject"
+                architecture_markers.append(("json_content_mapping", "JSON response parsing is present; observed field names: " + ", ".join(json_fields[:20]), token))
+            for marker, detail, token in architecture_markers:
                 if len(raw_signals) >= 400:
                     break
+                token_index = content.find(token)
+                source_line = content.count("\\n", 0, token_index) + 1 if token_index >= 0 else None
                 raw_signals.append({
                     "engine": self.name,
                     "kind": "application_architecture",
                     "confidence": "CONFIRMED",
                     "file": f"sources/{rel}",
+                    "line": source_line,
                     "symbol": f"{class_sym}::{marker}",
                     "text": redact_text(detail),
                 })
@@ -171,12 +178,15 @@ class JadxEngine(AnalyzerEngine):
                 for match in matches[:6]:
                     if len(raw_signals) >= 400:
                         break
+                    match_obj = re.search(r"\\b" + re.escape(match) + r"\\b", content)
+                    source_line = content.count("\\n", 0, match_obj.start()) + 1 if match_obj else None
                     raw_signals.append(
                         {
                             "engine": self.name,
                             "kind": "jadx_symbol",
                             "confidence": "CONFIRMED",
                             "file": f"sources/{rel}",
+                            "line": source_line,
                             "symbol": f"{class_sym}::{match}",
                             "text": redact_text(f"Symbol '{match}' referenced in decompiled class {class_sym}"),
                         }
