@@ -30,6 +30,10 @@ def _safe_name(value: str) -> bool:
     return bool(value) and not SENSITIVE_NAME.search(value)
 
 
+def _is_config_name(value: str) -> bool:
+    return not value.lower().startswith("action_") and bool(CONFIG_NAME.search(value))
+
+
 def _classify_value(value: str) -> dict[str, Any]:
     urls = URL_RE.findall(value or "")
     hosts: set[str] = set()
@@ -111,11 +115,11 @@ def _extract_file(path: Path, root: Path) -> list[dict[str, Any]]:
             continue
         classified = _classify_value(value)
         firebase_in_name = bool(re.search(r"firebase", name, re.I))
-        if CONFIG_NAME.search(name) or any(classified.values()) or firebase_in_name:
+        if _is_config_name(name) or any(classified.values()) or firebase_in_name:
             records.append({
                 "file": rel,
                 "resource_name": name[:160],
-                "config_key_candidate": bool(CONFIG_NAME.search(name)),
+                "config_key_candidate": _is_config_name(name),
                 **classified,
                 "firebase_reference_present": classified["firebase_reference_present"] or firebase_in_name,
             })
