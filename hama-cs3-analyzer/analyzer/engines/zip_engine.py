@@ -22,7 +22,8 @@ _DEX_RE = re.compile(r"^classes\d*\.dex$")
 _SO_RE = re.compile(r"^lib/([^/]+)/([^/]+\.so)$")
 _SIGN_RE = re.compile(r"^META-INF/[^/]+\.(RSA|DSA|EC)$", re.IGNORECASE)
 _V1_SF_RE = re.compile(r"^META-INF/[^/]+\.SF$", re.IGNORECASE)
-_V1_MANIFEST = "META-INF/MANIFEST.MF"\n_MEDIA_HINT_RE = re.compile(r"(?:^|[/_.-])(exo|media3|libvlc|vlc|ffmpeg|hls|dash|player|iptv|m3u)(?:$|[/_.-])", re.IGNORECASE)
+_V1_MANIFEST = "META-INF/MANIFEST.MF"
+_MEDIA_HINT_RE = re.compile(r"(?:^|[/_.-])(exo|media3|libvlc|vlc|ffmpeg|hls|dash|player|iptv|m3u)(?:$|[/_.-])", re.IGNORECASE)
 _APK_SIG_BLOCK_MAGIC = b"APK Sig Block 42"
 
 
