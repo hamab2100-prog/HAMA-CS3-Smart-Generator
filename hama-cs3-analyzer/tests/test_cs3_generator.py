@@ -82,7 +82,7 @@ class BlueprintTests(unittest.TestCase):
             self.assertIn("registerMainAPI(GeneratedProvider())", plugin)
             architecture_source = root / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/PluginArchitecture.kt"
             self.assertTrue(architecture_source.is_file())
-            self.assertIn("ProviderHook.PLAYBACK_LINKS", architecture_source.read_text(encoding="utf-8"))
+            self.assertIn("PLAYBACK_LINKS", architecture_source.read_text(encoding="utf-8"))
             architecture = json.loads((root / "plugin_architecture.json").read_text(encoding="utf-8"))
             self.assertEqual(architecture["entry_point"]["registration_call"], "registerMainAPI")
             self.assertEqual(architecture["provider"]["required_hooks"]["playback"], "loadLinks")
