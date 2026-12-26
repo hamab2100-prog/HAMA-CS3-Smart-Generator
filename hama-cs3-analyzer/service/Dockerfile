@@ -12,6 +12,7 @@ RUN mkdir -p /opt/hama/tools && \
     curl -fsSL https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip -o /tmp/jadx.zip && \
     unzip -q /tmp/jadx.zip -d /opt/hama/tools/jadx && ln -s /opt/hama/tools/jadx/bin/jadx /usr/local/bin/jadx && rm /tmp/jadx.zip
 COPY analyzer/ /opt/hama/hama-cs3-analyzer/analyzer/
+COPY service/ /opt/hama/hama-cs3-analyzer/service/
 WORKDIR /opt/hama/hama-cs3-analyzer
 RUN useradd --system --uid 10001 hama && mkdir -p /var/lib/hama && chown -R hama:hama /var/lib/hama
 USER hama
