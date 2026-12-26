@@ -105,7 +105,7 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
         text = redact_text(str(sig.get("text", "")))
 
         for domain in domains:
-            domain_conf = Confidence.INFERRED if domain in semantic_hints else conf
+            domain_conf = Confidence.INFERRED if domain in semantic_hints or (domain == ContentDomain.PLAYBACK and kind in {"jadx_symbol", "media_hint"}) else conf
             dedupe_key = (domain.value, file_path, symbol or "")
             if dedupe_key in seen:
                 continue
