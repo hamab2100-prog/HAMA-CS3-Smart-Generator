@@ -19,18 +19,14 @@ _SOURCE_SIGNAL_RE = re.compile(
 
 
 def _has_explicit_okhttp_transport_callsite(content: str) -> bool:
-    """Require a concrete OkHttp Call creation or typed Call execution site.
-
-    A generic execute()/enqueue() elsewhere in a class is not network evidence.
-    """
-    has_okhttp = bool(re.search(r"\b(?:okhttp3|OkHttpClient|OkHttp)\\b", content))
+    """Require concrete OkHttp Call creation or typed Call execution evidence."""
+    has_okhttp = bool(re.search(r"\b(?:okhttp3|OkHttpClient|OkHttp)\b", content))
     if not has_okhttp:
         return False
     if re.search(r"\.newCall\s*\(", content):
         return True
-    has_typed_call = bool(re.search(r"\b(?:okhttp3\\.)?Call\s+[A-Za-z_$][\w$]*", content))
+    has_typed_call = bool(re.search(r"\b(?:okhttp3\.)?Call\s+[A-Za-z_$][\w$]*", content))
     return has_typed_call and bool(re.search(r"\.\s*(?:execute|enqueue)\s*\(", content))
-
 
 class JadxEngine(AnalyzerEngine):
     name = "JADX"
