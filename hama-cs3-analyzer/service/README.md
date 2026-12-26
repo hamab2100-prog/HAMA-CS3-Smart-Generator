@@ -30,7 +30,7 @@ For full engine coverage, install JDK 17, Android SDK build tools, Apktool 3.0.3
 - `GET /v1/jobs/{id}/artifact`
 - `DELETE /v1/jobs/{id}`
 
-Progress values are advanced only after the corresponding subprocess stage completes. The process has a bounded upload size, job timeout, and worker pool. Job ownership is checked for every read or mutation.
+Progress values are advanced only after the corresponding subprocess stage completes. The process has a bounded upload size, global/per-user pending-job quotas, a job timeout, a bounded worker pool, and automatic expiry of completed/failed job data (24 hours by default). Job ownership is checked for every read or mutation. Analyzer child processes receive a restricted environment that excludes API bearer tokens.
 
 ## Output truthfulness
 
