@@ -69,6 +69,19 @@ class SemanticDomainHintTests(unittest.TestCase):
         channel = next(item for item in findings if item.domain == ContentDomain.CHANNELS)
         self.assertEqual(channel.confidence, Confidence.INFERRED)
 
+
+    def test_media_format_symbol_reference_is_inferred_not_confirmed_playback(self):
+        findings = classify_signals([{
+            "engine": "JADX",
+            "kind": "jadx_symbol",
+            "confidence": "CONFIRMED",
+            "file": "sources/p000/ContentModel.java",
+            "symbol": "p000.ContentModel::m3u8",
+            "text": "Symbol 'm3u8' referenced in decompiled class p000.ContentModel",
+        }])
+        playback = next(item for item in findings if item.domain == ContentDomain.PLAYBACK)
+        self.assertEqual(playback.confidence, Confidence.INFERRED)
+
     def test_non_architecture_signals_do_not_use_model_hints(self):
         hints = _semantic_model_hints({
             "kind": "jadx_symbol",
