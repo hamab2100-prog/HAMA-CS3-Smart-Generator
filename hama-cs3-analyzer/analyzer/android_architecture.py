@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from analyzer.playback_architecture import build_playback_architecture
+
 
 def _enum_value(value: Any) -> str:
     return str(getattr(value, "value", value) or "").upper()
@@ -79,18 +81,8 @@ def build_android_architecture_profile(report: dict[str, Any]) -> dict[str, Any]
     else:
         presentation = "UNKNOWN"
 
-    playback_summary = report.get("playback_summary") if isinstance(report.get("playback_summary"), dict) else {}
-    detected_players = _items(playback_summary.get("players_detected"))
-    if detected_players:
-        playback = "PLAYER_COMPONENTS_REPORTED_STATICALLY"
-    elif re.search(r"\b(exoplayer|media3|vlc|ijkplayer)\b", full_text):
-        playback = "EMBEDDED_PLAYER_LIBRARY_INDICATED"
-    elif re.search(r"\b(external player|explicit intent|intent extras|player package)\b", full_text):
-        playback = "EXTERNAL_PLAYER_HANDOFF_INDICATED"
-    elif "PLAYBACK" in domains:
-        playback = "PLAYBACK_REFERENCES_FOUND_MODEL_UNKNOWN"
-    else:
-        playback = "UNKNOWN"
+    playback_profile = build_playback_architecture(report)
+    playback = playback_profile["architecture"]
 
     network = (
         "NETWORK_LAYER_REFERENCES_FOUND"
@@ -128,7 +120,10 @@ def build_android_architecture_profile(report: dict[str, Any]) -> dict[str, Any]
         },
         "playback_integration": {
             "status": playback,
-            "confidence": "INFERRED" if playback != "UNKNOWN" else "UNKNOWN",
+            "confidence": playback_profile["confidence"],
+            "cloudstream_capability": playback_profile["cloudstream_capability"],
+            "strategy_status": playback_profile["strategy_status"],
+            "evidence_refs": playback_profile["evidence_refs"],
         },
         "evidence_sources": sorted(evidence_sources),
         "limitations": [
