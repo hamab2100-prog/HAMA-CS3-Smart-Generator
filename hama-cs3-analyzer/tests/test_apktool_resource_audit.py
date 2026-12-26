@@ -35,3 +35,28 @@ def test_resource_audit_detects_remote_config_json_keys(tmp_path):
     report = build_audit(tmp_path)
     assert "website" in report["configuration_key_candidates"]
     assert report["url_literal_count"] == 1
+
+
+def test_resource_audit_ignores_layout_ids_and_embedded_license_urls(tmp_path):
+    ids = tmp_path / "res" / "values"
+    ids.mkdir(parents=True)
+    (ids / "ids.xml").write_text(
+        '''<resources>
+            <item type="id" name="ghost_view" />
+            <item type="id" name="nav_host_fragment_container" />
+        </resources>''',
+        encoding="utf-8",
+    )
+    layout = tmp_path / "res" / "layout"
+    layout.mkdir(parents=True)
+    (layout / "mtrl_search_view.xml").write_text(
+        '<FrameLayout class="com.google.android.material.internal.TouchObserverFrameLayout" />',
+        encoding="utf-8",
+    )
+    license_dir = tmp_path / "original" / "META-INF"
+    license_dir.mkdir(parents=True)
+    (license_dir / "LICENSE.txt").write_text("https://example.org/license", encoding="utf-8")
+
+    report = build_audit(tmp_path)
+    assert report["configuration_key_candidates"] == []
+    assert report["url_literal_count"] == 0
