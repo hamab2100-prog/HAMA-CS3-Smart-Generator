@@ -66,7 +66,7 @@ class BlueprintTests(unittest.TestCase):
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderRuntimeEngine.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt",
                 "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedProvider.kt",
-                "cs3_blueprint.json", "provider_contract.json", "integration_preflight.json", "README.md",
+                "cs3_blueprint.json", "plugin_architecture.json", "provider_contract.json", "integration_preflight.json", "README.md",
             ]
             for relative in required:
                 self.assertTrue((root / relative).is_file(), relative)
@@ -80,6 +80,13 @@ class BlueprintTests(unittest.TestCase):
             provider = provider_path.read_text(encoding="utf-8")
             self.assertIn("@CloudstreamPlugin", plugin)
             self.assertIn("registerMainAPI(GeneratedProvider())", plugin)
+            architecture_source = root / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/PluginArchitecture.kt"
+            self.assertTrue(architecture_source.is_file())
+            self.assertIn("ProviderHook.PLAYBACK_LINKS", architecture_source.read_text(encoding="utf-8"))
+            architecture = json.loads((root / "plugin_architecture.json").read_text(encoding="utf-8"))
+            self.assertEqual(architecture["entry_point"]["registration_call"], "registerMainAPI")
+            self.assertEqual(architecture["provider"]["required_hooks"]["playback"], "loadLinks")
+            self.assertEqual(architecture["provider"]["runtime_status"], "BLOCKED_UNTIL_APP_SPECIFIC_EVIDENCE")
             self.assertIn("fun interface RuntimeTransport", engine)
             mapper_path = root / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/ProviderSearchMapper.kt"
             mapper = mapper_path.read_text(encoding="utf-8")
@@ -145,7 +152,8 @@ class BlueprintTests(unittest.TestCase):
             self.assertTrue(manifest_path.is_file())
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             self.assertEqual(manifest["artifact_type"], "CLOUDSTREAM_CS3_STARTER_SCAFFOLD")
-            self.assertGreaterEqual(len(manifest["files"]), 10)
+            self.assertGreaterEqual(len(manifest["files"]), 12)
+            self.assertTrue(any(entry["path"] == "plugin_architecture.json" for entry in manifest["files"]))
             import hashlib
             for entry in manifest["files"]:
                 artifact = root / entry["path"]
@@ -167,6 +175,7 @@ class BlueprintTests(unittest.TestCase):
             self.assertEqual(cli_main(["generate-cs3", str(report_path), "--out-dir", str(output_dir)]), 0)
             self.assertTrue((output_dir / "GeneratedProvider/build.gradle.kts").is_file())
             self.assertTrue((output_dir / "provider_contract.json").is_file())
+            self.assertTrue((output_dir / "plugin_architecture.json").is_file())
             self.assertTrue((output_dir / "integration_preflight.json").is_file())
             self.assertTrue((output_dir / "generation_manifest.json").is_file())
             self.assertTrue((output_dir / "GeneratedProvider/src/main/kotlin/dev/hama/generated/syntheticfixture/GeneratedPlugin.kt").is_file())
