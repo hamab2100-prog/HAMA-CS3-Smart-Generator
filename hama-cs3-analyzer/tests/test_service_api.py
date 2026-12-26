@@ -67,6 +67,56 @@ class ServiceApiTests(unittest.TestCase):
         self.assertEqual(own.json()["status"], "queued")
         self.assertEqual(other.status_code, 404)
 
+    def test_worker_runs_both_cli_stages_and_labels_output_as_scaffold(self):
+        import json
+        import time
+        from unittest.mock import patch
+        import zipfile
+
+        workdir = service.DATA / "worker-job"
+        workdir.mkdir()
+        apk = workdir / "input.apk"
+        apk.write_bytes(self.apk_bytes())
+        with service.db() as conn:
+            conn.execute(
+                "INSERT INTO jobs(id,owner,status,stage,progress,filename,workdir,created,updated) VALUES(?,?,?,?,?,?,?,?,?)",
+                ("worker-job", "owner-a", "queued", "queued", 0, "sample.apk", str(workdir), time.time(), time.time()),
+            )
+
+        calls = []
+        def fake_run(command, **kwargs):
+            calls.append(command)
+            if "analyze-artifact" in command:
+                out_dir = Path(command[command.index("--out-dir") + 1])
+                out_dir.mkdir(parents=True, exist_ok=True)
+                (out_dir / "universal_analysis.json").write_text(
+                    json.dumps({"schema": "hama.cs3.universal-analysis/v1", "artifact": {"kind": "ANDROID_APK"}}),
+                    encoding="utf-8",
+                )
+            else:
+                out_dir = Path(command[command.index("--out-dir") + 1])
+                out_dir.mkdir(parents=True, exist_ok=True)
+                (out_dir / "provider_contract.json").write_text("{}", encoding="utf-8")
+                (out_dir / "integration_preflight.json").write_text(
+                    json.dumps({"integration_ready": False, "status": "BLOCKED"}), encoding="utf-8"
+                )
+                (out_dir / "GeneratedProvider.kt").write_text("// synthetic scaffold", encoding="utf-8")
+            return type("Completed", (), {"returncode": 0, "stdout": "ok", "stderr": ""})()
+
+        with patch.object(service.subprocess, "run", side_effect=fake_run):
+            service.run_job("worker-job", workdir, apk)
+
+        with service.db() as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE id=?", ("worker-job",)).fetchone()
+        self.assertEqual("completed", row["status"])
+        self.assertEqual("completed", row["stage"])
+        self.assertEqual(100, row["progress"])
+        self.assertEqual(2, len(calls))
+        with zipfile.ZipFile(row["artifact_path"]) as archive:
+            status = json.loads(archive.read("HAMA_GENERATION_STATUS.json"))
+        self.assertEqual("CLOUDSTREAM_PROJECT_SCAFFOLD_NOT_INSTALLABLE_CS3", status["artifact_type"])
+        self.assertFalse(status["runtime_verified"])
+
     def test_rejects_non_apk_and_non_zip(self):
         wrong_extension = self.client.post(
             "/v1/jobs", headers={"Authorization": "Bearer test-token-user-a"},
