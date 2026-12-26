@@ -29,6 +29,7 @@ void main() {
     final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
     final result = ApkAnalysisEngine.inspect(bytes);
     expect(result.hasManifest, isTrue);
+    expect(result.manifestDecoded, isFalse);
     expect(result.dexFiles, ['classes.dex']);
     expect(result.resources, 1);
     expect(result.assets, 1);
