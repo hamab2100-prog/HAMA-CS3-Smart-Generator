@@ -23,6 +23,34 @@ def _source_line_number(content: str, offset: int) -> int:
     return content.count("\n", 0, max(0, offset)) + 1
 
 
+def _prioritize_application_sources(
+    java_files: List[Path],
+    sources_root: Path,
+    target_classes: List[str],
+) -> List[Path]:
+    """Prioritize classes discovered from this APK; never assume a vendor package."""
+    targets = {
+        value.replace(".", "/").strip("/")
+        for value in target_classes
+        if isinstance(value, str) and value.strip() and "." in value
+    }
+    target_packages = {value.rpartition("/")[0] for value in targets if "/" in value}
+    matched: List[Path] = []
+    for candidate in java_files:
+        relative = candidate.relative_to(sources_root).as_posix()
+        class_path = relative.removesuffix(".java")
+        if any(
+            class_path == target or class_path.startswith(target + "$")
+            for target in targets
+        ) or any(
+            package and (class_path == package or class_path.startswith(package + "/"))
+            for package in target_packages
+        ):
+            matched.append(candidate)
+    # With no structural targets, scan all decompiled sources instead of guessing.
+    return sorted(matched or java_files)
+
+
 def _has_explicit_okhttp_transport_callsite(content: str) -> bool:
     """Require concrete OkHttp Call creation or typed Call execution evidence."""
     has_okhttp = bool(re.search(r"\b(?:okhttp3|OkHttpClient|OkHttp)\b", content))
@@ -151,23 +179,12 @@ class JadxEngine(AnalyzerEngine):
         scanned_files = 0
         target_class_paths = {name.replace(".", "/") for name in class_targets}
 
-        java_files = list(sources_root.rglob("*.java"))
-        # JADX may relocate obfuscated app classes outside the manifest package.
-        # Prioritize files that belong to the app package or reference its app namespace,
-        # so dependency code cannot consume the bounded evidence budget first.
-        app_related: list[Path] = []
-        for candidate in java_files:
-            relative = candidate.relative_to(sources_root).as_posix()
-            if relative.startswith("com/t4w/ostora516/"):
-                app_related.append(candidate)
-                continue
-            try:
-                candidate_text = candidate.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            if "com.t4w.ostora516" in candidate_text:
-                app_related.append(candidate)
-        scan_files = app_related if app_related else java_files
+        java_files = sorted(sources_root.rglob("*.java"))
+        # Prefer classes discovered by structural analysis of this APK. No
+        # application/vendor package is hard-coded; without targets, scan all.
+        scan_files = _prioritize_application_sources(
+            java_files, sources_root, class_targets
+        )
 
         for java_file in scan_files:
             rel = java_file.relative_to(sources_root).as_posix()
