@@ -9,6 +9,7 @@ from analyzer.envelope import DEFAULT_MAX_PLAINTEXT_SIZE, HARD_POLICY_MAX_DEK_SI
 from analyzer.orchestrator import AdaptiveApkOrchestrator
 from analyzer.report_renderer import write_html_report, write_json_report
 from analyzer.cs3_generator import generate_cs3_package
+from analyzer.cs3_64tv import build_64tv_package, verify_64tv_package
 from analyzer.cs3_preflight import validate_integration_contract
 from analyzer.cs3_manifest import verify_generation_manifest
 from analyzer.universal_orchestrator import UniversalAnalysisOrchestrator, universal_report_to_generator_input
@@ -33,8 +34,14 @@ def main(argv: list[str] | None = None) -> int:
     generate_p.add_argument("--plugin-name", type=str, default=None, help="Optional display name for the generated provider.")
     preflight_p = sub.add_parser("preflight-cs3", help="Validate a provider contract without claiming real-app integration.")
     preflight_p.add_argument("contract", type=Path, help="Path to provider_contract.json.")
-    verify_p = sub.add_parser("verify-cs3", help="Verify generated CS3 files against generation_manifest.json.")
+    verify_p = sub.add_parser("verify-cs3", help="Verify generated Cloudstream files against generation_manifest.json.")
     verify_p.add_argument("manifest", type=Path, help="Path to generation_manifest.json.")
+    native_p = sub.add_parser("generate-64tv-cs3", help="Generate a native declarative 64 TV .cs3 package.")
+    native_p.add_argument("report", type=Path, help="Universal or APK analysis JSON report.")
+    native_p.add_argument("--out-dir", type=Path, default=Path("./out_64tv"), help="Output directory or .cs3 file path.")
+    native_p.add_argument("--plugin-name", type=str, default=None, help="Optional display name.")
+    native_verify_p = sub.add_parser("verify-64tv-cs3", help="Verify a native 64 TV .cs3 package.")
+    native_verify_p.add_argument("package", type=Path, help="Path to .cs3 ZIP package.")
     args = parser.parse_args(argv)
     if args.command == "probe":
         orch = AdaptiveApkOrchestrator()
@@ -94,6 +101,24 @@ def main(argv: list[str] | None = None) -> int:
             "cs3_generation_available": True,
             "limitations": report["limitations"],
         }, indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "verify-64tv-cs3":
+        result = verify_64tv_package(args.package)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0 if result["valid"] else 2
+    if args.command == "generate-64tv-cs3":
+        if not args.report.is_file():
+            print(f"Analysis report not found: {args.report}", file=sys.stderr)
+            return 2
+        try:
+            report = json.loads(args.report.read_text(encoding="utf-8"))
+            if isinstance(report, dict) and report.get("schema") == "hama.cs3.universal-analysis/v1":
+                report = universal_report_to_generator_input(report)
+            result = build_64tv_package(report, args.out_dir, plugin_name=args.plugin_name)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as ex:
+            print(f"Could not generate native 64 TV package: {ex}", file=sys.stderr)
+            return 2
+        print(json.dumps(result, indent=2, ensure_ascii=False))
         return 0
     if args.command == "verify-cs3":
         result = verify_generation_manifest(args.manifest)
