@@ -1,6 +1,7 @@
 import unittest
 
 from analyzer.engines.jadx_engine import _external_media_intent_candidate
+from analyzer.playback_architecture import build_playback_architecture
 
 
 class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
@@ -35,6 +36,60 @@ class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
     def test_player_library_name_alone_is_not_a_candidate(self):
         source = "String name = \"ExoPlayer\";"
         self.assertFalse(_external_media_intent_candidate(source))
+
+
+class PlaybackArchitectureProfileTests(unittest.TestCase):
+    def test_external_handoff_is_only_a_candidate_and_capability_stays_unknown(self):
+        result = build_playback_architecture({
+            "playback_summary": {
+                "players_detected": [],
+                "external_handoff_candidates": [{
+                    "status": "INFERRED",
+                    "evidence_refs": [{"file": "sources/app/Player.kt", "symbol": "Player::handoff", "line": 42}],
+                }],
+            },
+            "findings": [],
+        })
+        self.assertEqual("EXTERNAL_INTENT_CANDIDATE", result["architecture"])
+        self.assertEqual("INFERRED", result["confidence"])
+        self.assertEqual("UNKNOWN", result["cloudstream_capability"])
+        self.assertTrue(result["strategy_status"].startswith("BLOCKED"))
+        self.assertEqual(42, result["evidence_refs"][0]["line"])
+
+    def test_embedded_library_alone_does_not_confirm_playback(self):
+        result = build_playback_architecture({
+            "playback_summary": {"players_detected": ["AndroidX Media3"], "external_handoff_candidates": []},
+            "findings": [],
+        })
+        self.assertEqual("EMBEDDED_LIBRARY_INDICATED", result["architecture"])
+        self.assertEqual("UNKNOWN", result["cloudstream_capability"])
+
+    def test_multiple_candidates_are_reported_without_selecting_a_strategy(self):
+        result = build_playback_architecture({
+            "playback_summary": {
+                "players_detected": ["ExoPlayer2"],
+                "external_handoff_candidates": [{"status": "INFERRED", "evidence_refs": []}],
+            },
+            "findings": [],
+        })
+        self.assertEqual("MULTIPLE_CANDIDATES", result["architecture"])
+        self.assertEqual(2, len(result["observed_candidates"]))
+        self.assertEqual("BLOCKED_UNTIL_PLAYBACK_DATA_FLOW_IS_CONFIRMED", result["strategy_status"])
+
+    def test_unrelated_intent_or_empty_report_stays_unknown(self):
+        result = build_playback_architecture({
+            "playback_summary": {"players_detected": [], "external_handoff_candidates": []},
+            "findings": [{
+                "title": "Share intent",
+                "detail": "ACTION_SEND text/plain",
+                "metadata": {"signal_kind": "navigation"},
+                "evidence": [],
+            }],
+        })
+        self.assertEqual("UNKNOWN", result["architecture"])
+        self.assertEqual("UNKNOWN", result["confidence"])
+        self.assertEqual("UNKNOWN", result["cloudstream_capability"])
+
 
 
 if __name__ == "__main__":
