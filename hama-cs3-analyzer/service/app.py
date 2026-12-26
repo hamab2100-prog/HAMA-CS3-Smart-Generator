@@ -27,6 +27,7 @@ MAX_UPLOAD = int(os.environ.get("HAMA_MAX_UPLOAD_BYTES", str(250 * 1024 * 1024))
 MAX_JOBS = int(os.environ.get("HAMA_MAX_CONCURRENT_JOBS", "2"))
 MAX_PENDING_JOBS = int(os.environ.get("HAMA_MAX_PENDING_JOBS", "8"))
 MAX_PENDING_PER_OWNER = int(os.environ.get("HAMA_MAX_PENDING_PER_OWNER", "3"))
+RETENTION_HOURS = int(os.environ.get("HAMA_JOB_RETENTION_HOURS", "24"))
 TIMEOUT = int(os.environ.get("HAMA_JOB_TIMEOUT_SECONDS", "900"))
 TOKENS = [x.strip() for x in os.environ.get("HAMA_API_TOKENS", "").split(",") if x.strip()]
 POOL = ThreadPoolExecutor(max_workers=max(1, min(MAX_JOBS, 4)))
@@ -53,6 +54,20 @@ def owner_from_token(authorization: str | None = Header(default=None)) -> str:
     if not TOKENS or not any(hmac.compare_digest(token, candidate) for candidate in TOKENS):
         raise HTTPException(401, "Invalid bearer token")
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def cleanup_expired_jobs() -> None:
+    """Delete completed/failed job data after the configured retention window."""
+    import time
+    cutoff = time.time() - max(1, RETENTION_HOURS) * 3600
+    with db() as conn:
+        expired = conn.execute(
+            "SELECT id, workdir FROM jobs WHERE status IN ('completed','failed') AND updated < ?",
+            (cutoff,),
+        ).fetchall()
+        for row in expired:
+            shutil.rmtree(row["workdir"], ignore_errors=True)
+            conn.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
 
 
 def update_job(job_id: str, **fields: Any) -> None:
@@ -119,6 +134,7 @@ def run_job(job_id: str, workdir: Path, apk_path: Path) -> None:
 @app.on_event("startup")
 def recover_interrupted_jobs() -> None:
     """Requeue uploads accepted before a restart; mark interrupted workers honestly."""
+    cleanup_expired_jobs()
     with db() as conn:
         conn.execute(
             "UPDATE jobs SET status='failed', stage='interrupted', error='SERVICE_RESTARTED_DURING_ANALYSIS', updated=strftime('%s','now') "
@@ -148,6 +164,7 @@ def health() -> dict[str, str]:
 @app.post("/v1/jobs")
 async def create_job(file: UploadFile = File(...), owner: str = Depends(owner_from_token)) -> dict[str, Any]:
     import time
+    cleanup_expired_jobs()
     filename = Path(file.filename or "upload.apk").name
     if not filename.lower().endswith(".apk"):
         raise HTTPException(415, "Only .apk files are accepted by this endpoint")
