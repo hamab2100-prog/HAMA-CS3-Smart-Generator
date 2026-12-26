@@ -11,9 +11,10 @@ Uint8List _dexWithDeclaredProviderHook() {
   ];
   const stringIdsOff = 112;
   const typeIdsOff = 124;
-  const methodIdsOff = 132;
-  const classDefsOff = 140;
-  const classDataOff = 172;
+  const protoIdsOff = 132;
+  const methodIdsOff = 144;
+  const classDefsOff = 152;
+  const classDataOff = 184;
   final classData = [0, 0, 1, 0, 0, 1, 0];
   var dataOffset = classDataOff + classData.length;
   final stringData = <int>[];
@@ -34,6 +35,8 @@ Uint8List _dexWithDeclaredProviderHook() {
   view.setUint32(60, stringIdsOff, Endian.little);
   view.setUint32(64, 2, Endian.little);
   view.setUint32(68, typeIdsOff, Endian.little);
+  view.setUint32(72, 1, Endian.little);
+  view.setUint32(76, protoIdsOff, Endian.little);
   view.setUint32(88, 1, Endian.little);
   view.setUint32(92, methodIdsOff, Endian.little);
   view.setUint32(96, 1, Endian.little);
