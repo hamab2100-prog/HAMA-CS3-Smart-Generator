@@ -18,6 +18,11 @@ _SOURCE_SIGNAL_RE = re.compile(
 )
 
 
+def _source_line_number(content: str, offset: int) -> int:
+    """Return a 1-based source line for a character offset."""
+    return content.count("\n", 0, max(0, offset)) + 1
+
+
 def _has_explicit_okhttp_transport_callsite(content: str) -> bool:
     """Require concrete OkHttp Call creation or typed Call execution evidence."""
     has_okhttp = bool(re.search(r"\b(?:okhttp3|OkHttpClient|OkHttp)\b", content))
@@ -179,7 +184,7 @@ class JadxEngine(AnalyzerEngine):
                     if len(raw_signals) >= 400:
                         break
                     match_obj = re.search(r"\b" + re.escape(match) + r"\b", content)
-                    source_line = content.count("\\n", 0, match_obj.start()) + 1 if match_obj else None
+                    source_line = _source_line_number(content, match_obj.start()) if match_obj else None
                     raw_signals.append(
                         {
                             "engine": self.name,
