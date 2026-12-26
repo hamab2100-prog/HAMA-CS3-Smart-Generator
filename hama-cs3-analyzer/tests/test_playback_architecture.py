@@ -38,6 +38,53 @@ class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
         source = "String name = \"ExoPlayer\";"
         self.assertFalse(_external_media_intent_candidate(source))
 
+    def test_custom_native_media_pipeline_requires_extractor_decoder_and_surface(self):
+        from analyzer.engines.jadx_engine import _custom_media_pipeline_candidate
+        source = """
+            MediaExtractor extractor = new MediaExtractor();
+            extractor.setDataSource(sourceUri);
+            MediaCodec decoder = MediaCodec.createDecoderByType(mimeType);
+            decoder.configure(format, outputSurface, null, 0);
+            Surface outputSurface = holder.getSurface();
+        """
+        self.assertTrue(_custom_media_pipeline_candidate(source))
+
+    def test_custom_native_pipeline_missing_decoder_is_not_a_candidate(self):
+        from analyzer.engines.jadx_engine import _custom_media_pipeline_candidate
+        source = """
+            MediaExtractor extractor = new MediaExtractor();
+            extractor.setDataSource(sourceUri);
+            Surface outputSurface = holder.getSurface();
+        """
+        self.assertFalse(_custom_media_pipeline_candidate(source))
+
+    def test_custom_player_candidate_flows_into_playback_architecture(self):
+        raw = [{
+            "engine": "JADX",
+            "kind": "custom_player_handoff_candidate",
+            "confidence": "INFERRED",
+            "file": "sources/org/example/CustomRenderer.java",
+            "line": 31,
+            "symbol": "org.example.CustomRenderer::custom_media_pipeline_candidate",
+            "text": "MediaExtractor, MediaCodec and Surface indicate a custom pipeline candidate.",
+        }]
+        findings = classify_signals(raw)
+        summary = summarize_playback(findings, [])
+        profile = build_playback_architecture({
+            "playback_summary": summary,
+            "findings": [{
+                "metadata": {"signal_kind": findings[0].metadata["signal_kind"]},
+                "evidence": [{
+                    "file_path": findings[0].evidence[0].file_path,
+                    "symbol": findings[0].evidence[0].symbol,
+                    "line": findings[0].evidence[0].line,
+                }],
+            }],
+        })
+        self.assertEqual("CUSTOM_PLAYER_CANDIDATE", profile["architecture"])
+        self.assertEqual("UNKNOWN", profile["cloudstream_capability"])
+        self.assertEqual(31, profile["evidence_refs"][0]["line"])
+
     def test_webview_media_interception_requires_all_linked_signals(self):
         from analyzer.engines.jadx_engine import _webview_media_candidate
         source = """
