@@ -117,7 +117,12 @@ def classify_signals(raw_signals: List[Dict[str, Any]]) -> List[Finding]:
                     detail=text,
                     confidence=domain_conf,
                     engine=engine,
-                    evidence=[EvidenceRef(file_path=file_path, symbol=symbol, snippet_redacted=text[:220])],
+                    evidence=[EvidenceRef(
+                        file_path=file_path,
+                        symbol=symbol,
+                        line=(int(sig["line"]) if isinstance(sig.get("line"), int) and sig["line"] > 0 else None),
+                        snippet_redacted=text[:220],
+                    )],
                     metadata={"signal_kind": kind},
                 )
             )
