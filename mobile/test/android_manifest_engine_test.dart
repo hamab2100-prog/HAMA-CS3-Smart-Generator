@@ -16,12 +16,12 @@ Uint8List _axmlFixture() {
   }
   final poolHeader = 28;
   final offsets = <int>[];
-  var cursor = 4 * strings.length;
+  var cursor = 0;
   for (final value in encoded) {
     offsets.add(cursor);
     cursor += value.length;
   }
-  final poolSize = poolHeader + cursor;
+  final poolSize = poolHeader + 4 * strings.length + cursor;
   final pool = Uint8List(poolSize);
   final p = ByteData.sublistView(pool);
   p.setUint16(0, 1, Endian.little);
