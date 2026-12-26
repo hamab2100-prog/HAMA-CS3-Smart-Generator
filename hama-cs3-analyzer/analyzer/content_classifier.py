@@ -25,7 +25,7 @@ _DOMAIN_RULES: List[Tuple[ContentDomain, re.Pattern[str]]] = [
         ContentDomain.PLAYBACK,
         re.compile(
             r"\b(exoplayer|media3|hlsmediasource|dashmediasource|progressivemediasource|"
-            r"player|m3u8|mpd|dash|hls|mpegurl|vlc|ffmpeg)\b",
+            r"m3u8|mpd|hls|mpegurl|vlc|ffmpeg)\b",
             re.I,
         ),
     ),
@@ -49,6 +49,10 @@ def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
         and "native_runtime_boundary" in str(signal.get("symbol", ""))
     ):
         return [ContentDomain.NATIVE]
+    # JSON field names establish a data-model fact, not a content operation.
+    # Domain hints are added separately as INFERRED by _semantic_model_hints.
+    if kind == "application_architecture" and "json_content_mapping" in str(signal.get("symbol", "")):
+        return [ContentDomain.DATA_MODEL]
     raw_haystack = f"{signal.get('symbol', '')} {signal.get('file', '')} {signal.get('text', '')}"
     haystack = _normalize_for_match(raw_haystack)
     matched = [domain for domain, pat in _DOMAIN_RULES if pat.search(raw_haystack) or pat.search(haystack)]
@@ -70,6 +74,7 @@ def _semantic_model_hints(signal: Dict[str, Any]) -> List[ContentDomain]:
     haystack = f"{signal.get('symbol', '')} {signal.get('text', '')}".lower()
     rules = (
         (ContentDomain.CATEGORIES, r"\b(cat_name|cat_id|category_name|category_id|genre_name|genre_id)\b"),
+        (ContentDomain.CHANNELS, r"\b(channel_id|channel_name|channel_title)\b"),
         (ContentDomain.MOVIES, r"\b(movie_id|movie_name|movie_title|film_id|film_title)\b"),
         (ContentDomain.SERIES, r"\b(series_id|series_name|tvshow_id|season_id)\b"),
         (ContentDomain.EPISODES, r"\b(episode_id|episode_name|episode_number|ep_list)\b"),
