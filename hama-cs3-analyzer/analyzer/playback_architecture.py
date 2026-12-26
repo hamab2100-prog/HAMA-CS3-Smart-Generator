@@ -28,6 +28,16 @@ def build_playback_architecture(report: dict[str, Any]) -> dict[str, Any]:
     })
     findings = _list(report.get("findings"))
     webview_media_refs = []
+    for candidate in _list(summary.get("webview_media_candidates")):
+        if not isinstance(candidate, dict) or str(candidate.get("status", "")).upper() != "INFERRED":
+            continue
+        for ref in _list(candidate.get("evidence_refs")):
+            if isinstance(ref, dict):
+                webview_media_refs.append({
+                    "file": str(ref.get("file", "")),
+                    "symbol": str(ref.get("symbol") or ""),
+                    "line": ref.get("line"),
+                })
     custom_player_refs = []
     for finding in findings:
         if not isinstance(finding, dict):
@@ -47,6 +57,12 @@ def build_playback_architecture(report: dict[str, Any]) -> dict[str, Any]:
             webview_media_refs.extend(refs)
         elif kind == "custom_player_handoff_candidate":
             custom_player_refs.extend(refs)
+
+    # The summary and raw findings may describe the same signal; keep one reference.
+    webview_media_refs = list({
+        (ref["file"], ref["symbol"], ref["line"]): ref
+        for ref in webview_media_refs
+    }.values())
 
     observed = []
     if players:
