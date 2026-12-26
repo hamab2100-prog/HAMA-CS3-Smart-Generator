@@ -464,3 +464,5 @@ class _Notice extends StatelessWidget {
       Expanded(child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.6))),
     ]));
 }
+
+// HAMA CS3 release build validation.
