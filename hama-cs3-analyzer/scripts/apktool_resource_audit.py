@@ -85,6 +85,8 @@ def _extract_file(path: Path, root: Path) -> list[dict[str, Any]]:
                     if _safe_name(name):
                         pairs.append((name, value))
                 elif not is_manifest and tag in {"string", "string-array", "plurals", "item"}:
+                    if tag == "item" and element.attrib.get("type") != "string":
+                        continue
                     name = element.attrib.get("name", "")
                     if _safe_name(name):
                         pairs.append((name, "".join(element.itertext())))
