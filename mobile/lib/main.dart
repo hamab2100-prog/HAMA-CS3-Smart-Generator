@@ -72,14 +72,14 @@ class _AnimatedSplashPageState extends State<AnimatedSplashPage>
           Container(
             width: 238, height: 238, padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(42),
+              borderRadius: BorderRadius.circular(120),
               boxShadow: [
-                BoxShadow(color: const Color(0xFF25DCEB).withOpacity(.28), blurRadius: 38, spreadRadius: 3),
-                BoxShadow(color: const Color(0xFF8A63FF).withOpacity(.18), blurRadius: 60, spreadRadius: 5),
+                BoxShadow(color: gold.withOpacity(.24), blurRadius: 38, spreadRadius: 2),
+                BoxShadow(color: const Color(0xFF8A6B36).withOpacity(.12), blurRadius: 60, spreadRadius: 4),
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(36),
+              borderRadius: BorderRadius.circular(112),
               child: Image.asset('assets/hama_logo.jpg', fit: BoxFit.cover),
             ),
           ),
@@ -90,7 +90,7 @@ class _AnimatedSplashPageState extends State<AnimatedSplashPage>
           const SizedBox(height: 30),
           SizedBox(width: 116, child: ClipRRect(
             borderRadius: BorderRadius.circular(9),
-            child: const LinearProgressIndicator(minHeight: 3, color: Color(0xFF43DCE8), backgroundColor: Colors.white12),
+            child: const LinearProgressIndicator(minHeight: 3, color: gold, backgroundColor: Colors.white12),
           )),
         ]),
       ),
@@ -102,11 +102,14 @@ class ApkReport {
   const ApkReport({required this.fileName, required this.size, required this.sha,
     required this.entries, required this.dex, required this.resources,
     required this.assets, required this.nativeLibs, required this.manifest,
-    required this.signals});
+    required this.signals, required this.packageName, required this.versionName,
+    required this.versionCode, required this.applicationLabel,
+    required this.permissions, required this.activities});
   final String fileName, size, sha;
   final int entries, resources, assets, nativeLibs;
-  final List<String> dex, signals;
+  final List<String> dex, signals, permissions, activities;
   final bool manifest;
+  final String? packageName, versionName, versionCode, applicationLabel;
 }
 class EvidencePackage {
   const EvidencePackage(this.name, this.bytes);
@@ -224,6 +227,12 @@ class _AnalysisPageState extends State<AnalysisPage> {
         nativeLibs: inspection.nativeLibraries,
         manifest: inspection.hasManifest,
         signals: inspection.signals,
+        packageName: inspection.packageName,
+        versionCode: inspection.versionCode,
+        versionName: inspection.versionName,
+        applicationLabel: inspection.applicationLabel,
+        permissions: inspection.permissions,
+        activities: inspection.activities,
       );
       if (!mounted) return;
       setState(() { report = result; analysis = 1; analysisText = 'اكتمل الفحص البنيوي الأولي'; busy = false; });
@@ -415,10 +424,16 @@ class _Report extends StatelessWidget {
         Text('نتائج الفحص البنيوي', style: TextStyle(fontWeight: FontWeight.w900))]),
       const Divider(color: Colors.white12, height: 28),
       _Info('اسم الملف', report.fileName), _Info('حجم APK', report.size),
+      _Info('اسم التطبيق', report.applicationLabel ?? 'غير متاح'),
+      _Info('Package ID', report.packageName ?? 'غير متاح'),
+      _Info('الإصدار', report.versionName ?? 'غير متاح'),
+      _Info('Version Code', report.versionCode ?? 'غير متاح'),
       _Info('عناصر الحزمة', report.entries.toString()), _Info('ملفات DEX', report.dex.length.toString()),
       _Info('ملفات الموارد', report.resources.toString()), _Info('ملفات Assets', report.assets.toString()),
       _Info('مكتبات Native', report.nativeLibs.toString()),
-      _Info('AndroidManifest', report.manifest ? 'موجود' : 'غير موجود'),
+      _Info('AndroidManifest', report.manifest ? 'تمت قراءته' : 'غير موجود'),
+      _Info('الصلاحيات', report.permissions.length.toString()),
+      _Info('مكونات Activity', report.activities.length.toString()),
       _Info('SHA-256', report.sha.substring(0, 24) + '…'),
       const SizedBox(height: 12),
       const Text('المؤشرات المكتشفة', style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
