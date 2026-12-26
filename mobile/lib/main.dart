@@ -1,10 +1,7 @@
-import 'dart:convert';
 import 'dart:typed_data';
-import 'package:archive/archive.dart';
-import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'apk_analysis_engine.dart';
+import 'analyzer_api_client.dart';
 
 const gold = Color(0xFFD7B56D);
 const bg = Color(0xFF080A0F);
@@ -98,30 +95,6 @@ class _AnimatedSplashPageState extends State<AnimatedSplashPage>
   );
 }
 
-class ApkReport {
-  const ApkReport({required this.fileName, required this.size, required this.sha,
-    required this.entries, required this.dex, required this.resources,
-    required this.assets, required this.nativeLibs, required this.manifest,
-    required this.signals, required this.manifestDecoded, required this.packageName, required this.versionName,
-    required this.versionCode, required this.applicationLabel,
-    required this.permissions, required this.activities,
-    required this.pluginEntryClasses, required this.providerClasses,
-    required this.providerHooks, required this.registrationReferences});
-  final String fileName, size, sha;
-  final int entries, resources, assets, nativeLibs;
-  final List<String> dex, signals, permissions, activities;
-  final List<String> pluginEntryClasses, providerClasses, registrationReferences;
-  final Map<String, List<String>> providerHooks;
-  final bool manifest;
-  final bool manifestDecoded;
-  final String? packageName, versionName, versionCode, applicationLabel;
-}
-class EvidencePackage {
-  const EvidencePackage(this.name, this.bytes);
-  final String name;
-  final Uint8List bytes;
-}
-
 class UploadPage extends StatefulWidget {
   const UploadPage({super.key});
   @override
@@ -129,10 +102,20 @@ class UploadPage extends StatefulWidget {
 }
 class _UploadPageState extends State<UploadPage> {
   PlatformFile? file;
+  final endpoint = TextEditingController();
+  final token = TextEditingController();
   String status = 'بانتظار اختيار ملف APK';
+
+  @override
+  void dispose() {
+    endpoint.dispose();
+    token.dispose();
+    super.dispose();
+  }
+
   Future<void> pick() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.custom,
-      allowedExtensions: const ['apk'], withData: true);
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom, allowedExtensions: const ['apk'], withData: true);
     if (!mounted || result == null || result.files.isEmpty) return;
     final picked = result.files.single;
     setState(() {
@@ -141,12 +124,25 @@ class _UploadPageState extends State<UploadPage> {
         picked.size > maxApkBytes ? 'حجم الملف يتجاوز 350 MB' : 'تم اختيار الملف بنجاح';
     });
   }
+
   void begin() {
     final selected = file;
-    if (selected == null) return;
+    final base = endpoint.text.trim();
+    final access = token.text.trim();
+    if (selected == null || selected.bytes == null) return;
+    final uri = Uri.tryParse(base);
+    if (uri == null || !uri.hasAuthority || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      setState(() => status = 'أدخل عنوان خدمة صحيحاً يبدأ بـ https://');
+      return;
+    }
+    if (access.isEmpty) {
+      setState(() => status = 'أدخل رمز الوصول الذي زودك به مسؤول الخادم');
+      return;
+    }
     Navigator.push(context, MaterialPageRoute<void>(
-      builder: (_) => AnalysisPage(file: selected)));
+      builder: (_) => AnalysisPage(file: selected, apiBase: base, accessToken: access)));
   }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(child: ListView(padding: const EdgeInsets.all(22), children: [
@@ -159,13 +155,23 @@ class _UploadPageState extends State<UploadPage> {
         child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('APK TO CLOUDSTREAM WORKSPACE', style: TextStyle(color: gold, fontSize: 10, letterSpacing: 1.2)),
           SizedBox(height: 18),
-          Text('من تطبيق حقيقي\\nإلى إضافة CS3', style: TextStyle(fontSize: 29, height: 1.25, fontWeight: FontWeight.w900)),
+          Text('من تطبيق حقيقي\nإلى مشروع إضافة CS3', style: TextStyle(fontSize: 29, height: 1.25, fontWeight: FontWeight.w900)),
           SizedBox(height: 10),
-          Text('اختر ملف APK للانتقال إلى مساحة التحليل والتحويل. لكل مرحلة شريط تقدم مستقل.',
+          Text('يرفع APK إلى محرك التحليل الخلفي. لا يبدأ الفحص المحلي الوهمي ولا يُعرض المشروع التمهيدي كإضافة مكتملة.',
             style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.7)),
         ])),
-      const SizedBox(height: 30),
-      const _Section(number: '01', title: 'رفع التطبيق', subtitle: 'اختر ملف APK من ذاكرة الهاتف'),
+      const SizedBox(height: 26),
+      const _Section(number: '01', title: 'اتصال محرك التحليل', subtitle: 'أدخل عنوان الخادم ورمز الوصول المخصص لك'),
+      const SizedBox(height: 12),
+      TextField(controller: endpoint, keyboardType: TextInputType.url,
+        decoration: const InputDecoration(labelText: 'عنوان الخدمة HTTPS', hintText: 'https://analyzer.example.com',
+          filled: true, fillColor: panel, border: OutlineInputBorder())),
+      const SizedBox(height: 12),
+      TextField(controller: token, obscureText: true,
+        decoration: const InputDecoration(labelText: 'رمز الوصول Bearer Token',
+          filled: true, fillColor: panel, border: OutlineInputBorder())),
+      const SizedBox(height: 26),
+      const _Section(number: '02', title: 'رفع التطبيق', subtitle: 'اختر ملف APK من ذاكرة الهاتف'),
       const SizedBox(height: 14),
       InkWell(onTap: pick, borderRadius: BorderRadius.circular(20),
         child: Container(padding: const EdgeInsets.all(18),
@@ -187,9 +193,11 @@ class _UploadPageState extends State<UploadPage> {
       SizedBox(height: 56, child: ElevatedButton.icon(
         onPressed: file == null ? null : begin,
         icon: const Icon(Icons.manage_search),
-        label: const Text('بدء التحليل والتحويل', style: TextStyle(fontWeight: FontWeight.w900)),
+        label: const Text('رفع وبدء التحليل الفعلي', style: TextStyle(fontWeight: FontWeight.w900)),
         style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))))),
+      const SizedBox(height: 20),
+      const _Notice(text: 'الخدمة الخلفية يجب أن تكون منشورة أولاً. لا يوجد عنوان خادم أو رمز سري مضمّن داخل التطبيق. لا تضع رمزك في مستودع GitHub.', warning: true),
       const SizedBox(height: 30),
       const Center(child: Text('HAMA CS3 • SMART GENERATOR',
         style: TextStyle(color: Colors.white30, fontSize: 9, letterSpacing: 1.6))),
@@ -197,130 +205,94 @@ class _UploadPageState extends State<UploadPage> {
 }
 
 class AnalysisPage extends StatefulWidget {
-  const AnalysisPage({super.key, required this.file});
+  const AnalysisPage({super.key, required this.file, required this.apiBase, required this.accessToken});
   final PlatformFile file;
+  final String apiBase;
+  final String accessToken;
   @override
   State<AnalysisPage> createState() => _AnalysisPageState();
 }
 class _AnalysisPageState extends State<AnalysisPage> {
-  ApkReport? report;
-  EvidencePackage? evidence;
+  Map<String, dynamic>? report;
+  Uint8List? artifact;
   double analysis = 0, conversion = 0;
-  String analysisText = 'بدء الفحص...', conversionText = 'بانتظار اكتمال التحليل';
+  String analysisText = 'بانتظار إرسال الملف إلى محرك التحليل';
+  String conversionText = 'بانتظار انتهاء التحليل';
   bool busy = false, converting = false;
-  String? error;
+  String? error, jobId;
+
   @override
-  void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => runAnalysis()); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => runAnalysis());
+  }
 
   Future<void> runAnalysis() async {
     final bytes = widget.file.bytes;
     if (bytes == null || busy || report != null) return;
-    setState(() { busy = true; analysis = .02; analysisText = 'التحقق من ملف APK'; });
+    setState(() { busy = true; analysis = 0; analysisText = 'رفع APK إلى الخدمة الخلفية'; });
     try {
-      if (bytes.length > maxApkBytes) throw StateError('حجم الملف أكبر من 350 MB');
-      setState(() { analysis = .18; analysisText = 'فحص بنية APK وملفات DEX'; });
-      final inspection = ApkAnalysisEngine.inspect(bytes);
-      setState(() { analysis = .88; analysisText = 'اكتمل تشغيل محركات التحليل البنيوي'; });
-      final result = ApkReport(
-        fileName: widget.file.name,
-        size: (bytes.length / 1048576).toStringAsFixed(2) + ' MB',
-        sha: sha256.convert(bytes).toString(),
-        entries: inspection.entryCount,
-        dex: inspection.dexFiles,
-        resources: inspection.resources,
-        assets: inspection.assets,
-        nativeLibs: inspection.nativeLibraries,
-        manifest: inspection.hasManifest,
-        manifestDecoded: inspection.manifestDecoded,
-        signals: inspection.signals,
-        packageName: inspection.packageName,
-        versionCode: inspection.versionCode,
-        versionName: inspection.versionName,
-        applicationLabel: inspection.applicationLabel,
-        permissions: inspection.permissions,
-        activities: inspection.activities,
-        pluginEntryClasses: inspection.cloudstreamProfile.pluginEntryClasses,
-        providerClasses: inspection.cloudstreamProfile.providerClasses,
-        providerHooks: inspection.cloudstreamProfile.providerHooks,
-        registrationReferences: inspection.cloudstreamProfile.registrationReferences,
-      );
+      final api = AnalyzerApiClient(baseUrl: widget.apiBase, token: widget.accessToken);
+      final id = await api.createJob(bytes, widget.file.name);
       if (!mounted) return;
-      setState(() { report = result; analysis = 1; analysisText = 'اكتمل الفحص البنيوي الأولي'; busy = false; });
-      await prepareEvidence(result);
-    } catch (e) {
+      setState(() { jobId = id; analysisText = 'تم إنشاء المهمة؛ انتظار عامل التحليل'; });
+      Map<String, dynamic> state = {};
+      while (true) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        state = await api.getJob(id);
+        if (!mounted) return;
+        final status = state['status']?.toString() ?? 'unknown';
+        final stage = state['stage']?.toString() ?? 'queued';
+        final pct = (state['progress'] is num ? (state['progress'] as num).toDouble() : 0.0);
+        setState(() {
+          analysis = (pct / 100).clamp(0.0, 1.0);
+          analysisText = _stageText(stage, status);
+          conversion = stage == 'contract_and_scaffold' ? .5 : (status == 'completed' ? 1 : 0);
+          conversionText = stage == 'contract_and_scaffold'
+              ? 'إنشاء عقد Provider والتحقق من الأدلة'
+              : status == 'completed' ? 'اكتمل تجهيز مشروع المصدر' : 'بانتظار انتهاء التحليل';
+        });
+        if (status == 'failed') {
+          throw StateError(state['error']?.toString() ?? 'فشلت مهمة التحليل');
+        }
+        if (status == 'completed') break;
+      }
+      final result = await api.getReport(id);
+      final package = await api.getArtifact(id);
       if (!mounted) return;
-      setState(() { error = 'تعذر تحليل الملف: ' + e.toString(); analysisText = 'فشل التحليل'; busy = false; });
-    }
-  }
-
-  Future<void> prepareEvidence(ApkReport r) async {
-    // Evidence ZIP only. This is deliberately not represented as a .cs3 plugin.
-    setState(() { converting = true; conversion = .05; conversionText = 'إعداد تقرير التحليل للمولّد'; });
-    try {
-      final data = <String, dynamic>{
-        'schema_version': 1,
-        'artifact_type': 'CS3_PREPARATION_EVIDENCE_NOT_INSTALLABLE',
-        'generation_status': 'PARTIAL',
-        'source_apk': {
-          'file_name': r.fileName,
-          'size': r.size,
-          'sha256': r.sha,
-          'package_name': r.packageName,
-          'application_label': r.applicationLabel,
-          'version_name': r.versionName,
-          'version_code': r.versionCode,
-          'archive_entries': r.entries,
-          'dex_files': r.dex,
-          'resource_files': r.resources,
-          'asset_files': r.assets,
-          'native_libraries': r.nativeLibs,
-          'manifest_present': r.manifest,
-          'manifest_decoded': r.manifestDecoded,
-          'permissions': r.permissions,
-          'activities': r.activities,
-          'cloudstream_structure': {
-            'plugin_entry_classes': r.pluginEntryClasses,
-            'main_api_provider_classes': r.providerClasses,
-            'provider_declared_hooks': r.providerHooks,
-            'registration_method_references': r.registrationReferences,
-            'status': r.pluginEntryClasses.isNotEmpty && r.providerClasses.isNotEmpty
-                ? 'STRUCTURE_PRESENT'
-                : 'STRUCTURE_NOT_CONFIRMED',
-          },
-        },
-        'static_indicators': r.signals,
-        'limitations': ['Not an installable Cloudstream .cs3 plugin.',
-          'No verified provider backend or runtime behavior.',
-          'Kotlin compilation, DEX packaging and Cloudstream validation are incomplete.']
-      };
-      setState(() { conversion = .4; conversionText = 'تجميع تقرير التحليل'; });
-      final zip = Archive();
-      final json = utf8.encode(const JsonEncoder.withIndent('  ').convert(data));
-      final readme = utf8.encode('''HAMA CS3 PREPARATION EVIDENCE\nPARTIAL — NOT AN INSTALLABLE .cs3 PLUGIN.\nContains static APK analysis only. Provider backend and Kotlin/DEX build are pending.''');
-      zip.addFile(ArchiveFile('analysis_report.json', json.length, json));
-      zip.addFile(ArchiveFile('README.txt', readme.length, readme));
-      setState(() { conversion = .78; conversionText = 'ضغط الحزمة والتحقق من سلامتها'; });
-      final encoded = ZipEncoder().encode(zip);
-      if (encoded.isEmpty) throw StateError('فشل إنشاء الأرشيف');
-      final verified = ZipDecoder().decodeBytes(encoded);
-      if (verified.files.length != 2) throw StateError('فشل التحقق من محتويات الأرشيف');
-      if (!mounted) return;
-      final safe = r.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
       setState(() {
-        evidence = EvidencePackage('HAMA-CS3-Evidence-' + safe + '.zip', Uint8List.fromList(encoded));
-        conversion = 1; converting = false;
-        conversionText = 'اكتملت حزمة الأدلة فقط — بناء إضافة CS3 لم يكتمل';
+        report = result;
+        artifact = package;
+        analysis = 1;
+        conversion = 1;
+        busy = false;
+        converting = false;
+        analysisText = 'اكتمل التحليل الخلفي';
+        conversionText = 'اكتمل مشروع المصدر التمهيدي؛ ليس ملف CS3 قابلاً للتثبيت';
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() { converting = false; conversionText = 'فشل تجهيز الأدلة: ' + e.toString(); });
+      setState(() {
+        error = 'تعذر إكمال المهمة: ' + e.toString();
+        busy = false;
+        converting = false;
+        analysisText = 'فشل التحليل الخلفي';
+      });
     }
   }
 
+  String _stageText(String stage, String status) {
+    if (status == 'queued') return 'المهمة في قائمة الانتظار';
+    if (stage == 'static_analysis') return 'تشغيل محركات التحليل الثابت الفعلية';
+    if (stage == 'contract_and_scaffold') return 'إنشاء عقد الأدلة ومشروع Provider';
+    if (status == 'completed') return 'اكتمل التحليل';
+    return 'حالة المهمة: ' + status;
+  }
+
   void openDownload() {
-    if (report == null || evidence == null) return;
+    if (report == null || artifact == null) return;
     Navigator.push(context, MaterialPageRoute<void>(
-      builder: (_) => DownloadPage(report: report!, evidence: evidence!)));
+      builder: (_) => DownloadPage(report: report!, artifact: artifact!, jobId: jobId ?? '')));
   }
 
   @override
@@ -328,20 +300,21 @@ class _AnalysisPageState extends State<AnalysisPage> {
     appBar: AppBar(backgroundColor: bg, foregroundColor: gold,
       title: const Text('التحليل والتحويل', style: TextStyle(fontWeight: FontWeight.w800))),
     body: ListView(padding: const EdgeInsets.all(20), children: [
-      const _Section(number: '02', title: 'التحليل والتحويل', subtitle: 'كل عملية لها تقدم مستقل'),
+      const _Section(number: '03', title: 'التحليل والتحويل', subtitle: 'الحالة والنسب مأخوذة من مهمة الخادم'),
       const SizedBox(height: 18),
-      _Progress(title: 'تقدم التحليل', value: analysis, status: analysisText, active: busy),
+      _Progress(title: 'تقدم التحليل الخلفي', value: analysis, status: analysisText, active: busy),
       const SizedBox(height: 14),
-      _Progress(title: 'تقدم تجهيز الحزمة', value: conversion, status: conversionText, active: converting),
+      _Progress(title: 'تقدم تجهيز المشروع', value: conversion, status: conversionText, active: busy && conversion > 0),
+      if (jobId != null) _Info('رقم المهمة', jobId!),
       if (error != null) ...[const SizedBox(height: 14), _Notice(text: error!, warning: true)],
       if (report != null) ...[const SizedBox(height: 18), _Report(report: report!)],
-      if (evidence != null) ...[
+      if (artifact != null) ...[
         const SizedBox(height: 16),
-        const _Notice(text: 'تنبيه: الناتج الحالي ZIP لتقرير الأدلة، وليس ملف .cs3 قابلاً للتثبيت. لم يكتمل بعد بناء Provider وKotlin/DEX والتحقق من توافق Cloudstream.', warning: true),
+        const _Notice(text: 'الناتج مشروع Provider تمهيدي ZIP. لا يمثل إضافة .cs3 قابلة للتثبيت أو التشغيل؛ يجب استكمال عمليات التطبيق المؤكدة ثم بناء DEX واختباره في Cloudstream.', warning: true),
         const SizedBox(height: 16),
         SizedBox(height: 56, child: ElevatedButton.icon(
           onPressed: openDownload, icon: const Icon(Icons.arrow_forward),
-          label: const Text('الانتقال إلى صفحة التحميل'),
+          label: const Text('الانتقال إلى صفحة تحميل مشروع المصدر'),
           style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg))),
       ],
     ]),
@@ -349,23 +322,27 @@ class _AnalysisPageState extends State<AnalysisPage> {
 }
 
 class DownloadPage extends StatelessWidget {
-  const DownloadPage({super.key, required this.report, required this.evidence});
-  final ApkReport report;
-  final EvidencePackage evidence;
+  const DownloadPage({super.key, required this.report, required this.artifact, required this.jobId});
+  final Map<String, dynamic> report;
+  final Uint8List artifact;
+  final String jobId;
+
   Future<void> save(BuildContext context) async {
-    final path = await FilePicker.platform.saveFile(dialogTitle: 'حفظ حزمة أدلة HAMA CS3',
-      fileName: evidence.name, type: FileType.custom, allowedExtensions: const ['zip'],
-      bytes: evidence.bytes);
+    final path = await FilePicker.platform.saveFile(
+      dialogTitle: 'حفظ مشروع HAMA CS3 التمهيدي',
+      fileName: 'HAMA-CS3-PREPARATION.zip',
+      type: FileType.custom, allowedExtensions: const ['zip'], bytes: artifact);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(path == null ? 'تم إلغاء الحفظ' : 'تم حفظ حزمة الأدلة')));
+      content: Text(path == null ? 'تم إلغاء الحفظ' : 'تم حفظ مشروع المصدر التمهيدي')));
   }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(backgroundColor: bg, foregroundColor: gold,
       title: const Text('التحميل', style: TextStyle(fontWeight: FontWeight.w800))),
     body: ListView(padding: const EdgeInsets.all(22), children: [
-      const _Section(number: '03', title: 'صفحة التحميل', subtitle: 'ملف ناتج الفحص'),
+      const _Section(number: '04', title: 'صفحة التحميل', subtitle: 'حزمة مشروع المصدر من محرك التحليل'),
       const SizedBox(height: 24),
       Container(padding: const EdgeInsets.all(22),
         decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(24),
@@ -376,17 +353,19 @@ class DownloadPage extends StatelessWidget {
               borderRadius: BorderRadius.circular(25)),
             child: const Icon(Icons.inventory_2_outlined, color: bg, size: 48)),
           const SizedBox(height: 18),
-          const Text('حزمة أدلة التحليل', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+          const Text('مشروع Provider تمهيدي', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
-          Text(report.fileName, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          Text('Job: ' + jobId, textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 11)),
           const SizedBox(height: 8),
-          Text(evidence.name, textAlign: TextAlign.center, style: const TextStyle(color: gold, fontSize: 11)),
+          Text((artifact.length / 1048576).toStringAsFixed(2) + ' MB • ZIP',
+            style: const TextStyle(color: gold, fontSize: 11)),
           const SizedBox(height: 18),
-          const _Notice(text: 'هذا ZIP يحتوي تقرير التحليل فقط، وليس إضافة .cs3. لن نغيّر امتداده أو نقدمه كإضافة مكتملة.', warning: true),
+          const _Notice(text: 'هذا مشروع مصدر وليس ملف .cs3. وجود ملفات Kotlin أو نجاح إنشاء ZIP لا يثبت أن الإضافة تعمل في Cloudstream.', warning: true),
           const SizedBox(height: 20),
           SizedBox(width: double.infinity, height: 56,
             child: ElevatedButton.icon(onPressed: () => save(context),
-              icon: const Icon(Icons.download), label: const Text('تحميل حزمة الأدلة إلى الهاتف'),
+              icon: const Icon(Icons.download), label: const Text('تحميل مشروع المصدر'),
               style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg))),
         ])),
     ]),
@@ -449,45 +428,43 @@ class _Progress extends StatelessWidget {
 }
 class _Report extends StatelessWidget {
   const _Report({required this.report});
-  final ApkReport report;
+  final Map<String, dynamic> report;
+
   @override
-  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white10)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Row(children: [Icon(Icons.fact_check_outlined, color: gold), SizedBox(width: 10),
-        Text('نتائج الفحص البنيوي', style: TextStyle(fontWeight: FontWeight.w900))]),
-      const Divider(color: Colors.white12, height: 28),
-      _Info('اسم الملف', report.fileName), _Info('حجم APK', report.size),
-      _Info('اسم التطبيق', report.applicationLabel ?? 'غير متاح'),
-      _Info('Package ID', report.packageName ?? 'غير متاح'),
-      _Info('الإصدار', report.versionName ?? 'غير متاح'),
-      _Info('Version Code', report.versionCode ?? 'غير متاح'),
-      _Info('عناصر الحزمة', report.entries.toString()), _Info('ملفات DEX', report.dex.length.toString()),
-      _Info('ملفات الموارد', report.resources.toString()), _Info('ملفات Assets', report.assets.toString()),
-      _Info('مكتبات Native', report.nativeLibs.toString()),
-      _Info('AndroidManifest', report.manifest
-          ? (report.manifestDecoded ? 'موجود ومفكوك' : 'موجود دون فك')
-          : 'غير موجود'),
-      _Info('الصلاحيات', report.permissions.length.toString()),
-      _Info('مكونات Activity', report.activities.length.toString()),
-      _Info('Cloudstream Plugin', report.pluginEntryClasses.isEmpty
-          ? 'غير مكتشف' : report.pluginEntryClasses.length.toString()),
-      _Info('Cloudstream MainAPI', report.providerClasses.isEmpty
-          ? 'غير مكتشف' : report.providerClasses.length.toString()),
-      _Info('دوال Provider المعلنة', report.providerHooks.values
-          .fold<int>(0, (sum, hooks) => sum + hooks.length).toString()),
-      _Info('SHA-256', report.sha.substring(0, 24) + '…'),
-      const SizedBox(height: 12),
-      const Text('المؤشرات المكتشفة', style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 8),
-      if (report.signals.isEmpty) const Text('لم تظهر مؤشرات معروفة في الفحص الأولي.', style: TextStyle(color: Colors.white54)),
-      ...report.signals.map((s) => Padding(padding: const EdgeInsets.only(bottom: 7),
-        child: Row(children: [const Icon(Icons.check_circle_outline, color: gold, size: 15),
-          const SizedBox(width: 8), Expanded(child: Text(s, style: const TextStyle(color: Colors.white70, fontSize: 11)))]))),
-      const SizedBox(height: 8),
-      const Text('هذه نتائج فحص ثابت أولي ولا تثبت وحدها عناوين API أو آليات التشغيل والمصادقة.',
-        style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.6)),
-    ]));
+  Widget build(BuildContext context) {
+    final artifact = report['artifact'] is Map ? Map<String, dynamic>.from(report['artifact']) : <String, dynamic>{};
+    final adapters = report['adapters'] is List ? (report['adapters'] as List).join(', ') : 'غير متاح';
+    final findings = report['findings'] is List ? (report['findings'] as List).length : 0;
+    final limitations = report['limitations'] is List ? report['limitations'] as List : const [];
+    final source = report['source_report'] is Map ? Map<String, dynamic>.from(report['source_report']) : <String, dynamic>{};
+    final apk = source['apk'] is Map ? Map<String, dynamic>.from(source['apk']) : <String, dynamic>{};
+    return Container(padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Row(children: [Icon(Icons.fact_check_outlined, color: gold), SizedBox(width: 10),
+          Text('نتائج محرك التحليل الخلفي', style: TextStyle(fontWeight: FontWeight.w900))]),
+        const Divider(color: Colors.white12, height: 28),
+        _Info('نوع الملف', artifact['kind']?.toString() ?? 'غير محدد'),
+        _Info('النظام', artifact['platform']?.toString() ?? 'غير محدد'),
+        _Info('الحزمة', apk['package_name']?.toString() ?? 'غير مستخرج'),
+        _Info('الإصدار', apk['version_name']?.toString() ?? 'غير مستخرج'),
+        _Info('محركات التحليل', adapters),
+        _Info('عدد النتائج', findings.toString()),
+        _Info('حالة الهوية', apk.isEmpty ? 'بيانات المصدر غير متاحة' : 'معلومات ساكنة'),
+        const SizedBox(height: 12),
+        const Text('قيود ونتائج التحليل', style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        if (limitations.isEmpty) const Text('لم يسجل المحرك قيوداً إضافية.', style: TextStyle(color: Colors.white54)),
+        ...limitations.take(12).map((item) => Padding(padding: const EdgeInsets.only(bottom: 7),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.info_outline, color: gold, size: 15), const SizedBox(width: 8),
+            Expanded(child: Text(item.toString(), style: const TextStyle(color: Colors.white70, fontSize: 11))),
+          ]))),
+        const SizedBox(height: 8),
+        const Text('النتائج الساكنة لا تثبت وحدها سلوك الخادم أو المصادقة أو صلاحية رابط التشغيل. لا يتم تشغيل APK المرفوع.',
+          style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.6)),
+      ]));
+  }
 }
 class _Info extends StatelessWidget {
   const _Info(this.label, this.value);
