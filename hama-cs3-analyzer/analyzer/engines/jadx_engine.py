@@ -53,6 +53,26 @@ def _external_media_intent_candidate(content: str) -> bool:
     return view_action and dispatch and media_type and uri_handoff
 
 
+def _webview_media_candidate(content: str) -> bool:
+    """Recognize a narrow WebView media-resource interception candidate.
+
+    WebView presence alone is not enough: require a WebViewClient interception
+    callsite, a WebResourceResponse construction, and explicit media evidence.
+    """
+    webview_interception = (
+        "WebViewClient" in content
+        and bool(re.search(r"\.shouldInterceptRequest\s*\(", content))
+    )
+    response_construction = bool(re.search(r"new\s+WebResourceResponse\s*\(", content))
+    media_evidence = bool(re.search(
+        r"(?:video|audio)/(?:\*|[A-Za-z0-9.+-]+)|\.m3u8\b|\.mpd\b|"
+        r"application/x-mpegURL|application/dash\+xml",
+        content,
+        re.I,
+    ))
+    return webview_interception and response_construction and media_evidence
+
+
 class JadxEngine(AnalyzerEngine):
     name = "JADX"
     stage = "C_TARGETED_DECOMPILATION"
@@ -184,6 +204,21 @@ class JadxEngine(AnalyzerEngine):
             if "JSONObject" in content and ("getJSONArray(" in content or json_fields):
                 token = "JSONObject"
                 architecture_markers.append(("json_content_mapping", "JSON response parsing is present; observed field names: " + ", ".join(json_fields[:20]), token))
+            if _webview_media_candidate(content) and len(raw_signals) < 400:
+                token_match = re.search(r"\.shouldInterceptRequest\s*\(", content)
+                token_index = token_match.start() if token_match else 0
+                raw_signals.append({
+                    "engine": self.name,
+                    "kind": "webview_media_handoff_candidate",
+                    "confidence": "INFERRED",
+                    "file": f"sources/{rel}",
+                    "line": _source_line_number(content, token_index),
+                    "symbol": f"{class_sym}::webview_media_interception_candidate",
+                    "text": redact_text(
+                        "A WebViewClient interception callsite constructs a WebResourceResponse "
+                        "and references an explicit media type/format; WebView media handling is a candidate only."
+                    ),
+                })
             if _external_media_intent_candidate(content) and len(raw_signals) < 400:
                 token_match = re.search(r"Intent\.ACTION_VIEW|android\.intent\.action\.VIEW", content)
                 token_index = token_match.start() if token_match else 0
