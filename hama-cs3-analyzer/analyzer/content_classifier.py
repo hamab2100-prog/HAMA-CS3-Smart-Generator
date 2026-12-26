@@ -69,13 +69,13 @@ def _semantic_model_hints(signal: Dict[str, Any]) -> List[ContentDomain]:
         return []
     haystack = f"{signal.get('symbol', '')} {signal.get('text', '')}".lower()
     rules = (
-        (ContentDomain.CATEGORIES, r"\\b(cat_name|cat_id|category_name|category_id|genre_name|genre_id)\\b"),
-        (ContentDomain.MOVIES, r"\\b(movie_id|movie_name|movie_title|film_id|film_title)\\b"),
-        (ContentDomain.SERIES, r"\\b(series_id|series_name|tvshow_id|season_id)\\b"),
-        (ContentDomain.EPISODES, r"\\b(episode_id|episode_name|episode_number|ep_list)\\b"),
-        (ContentDomain.SEARCH, r"\\b(search_query|search_term|query_text)\\b"),
-        (ContentDomain.DETAILS, r"\\b(synopsis|overview|detail_text|description)\\b"),
-        (ContentDomain.LIVE_TV, r"\\b(live_url|stream_url|channel_url|stream_type)\\b"),
+        (ContentDomain.CATEGORIES, r"\b(cat_name|cat_id|category_name|category_id|genre_name|genre_id)\\b"),
+        (ContentDomain.MOVIES, r"\b(movie_id|movie_name|movie_title|film_id|film_title)\\b"),
+        (ContentDomain.SERIES, r"\b(series_id|series_name|tvshow_id|season_id)\\b"),
+        (ContentDomain.EPISODES, r"\b(episode_id|episode_name|episode_number|ep_list)\\b"),
+        (ContentDomain.SEARCH, r"\b(search_query|search_term|query_text)\\b"),
+        (ContentDomain.DETAILS, r"\b(synopsis|overview|detail_text|description)\\b"),
+        (ContentDomain.LIVE_TV, r"\b(live_url|stream_url|channel_url|stream_type)\\b"),
     )
     return [domain for domain, pattern in rules if re.search(pattern, haystack)]
 
