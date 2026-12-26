@@ -157,6 +157,27 @@ class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
 
 
 class PlaybackArchitectureProfileTests(unittest.TestCase):
+    def test_custom_player_summary_alone_reaches_architecture_profile(self):
+        result = build_playback_architecture({
+            "playback_summary": {
+                "players_detected": [],
+                "external_handoff_candidates": [],
+                "webview_media_candidates": [],
+                "custom_player_candidates": [{
+                    "status": "INFERRED",
+                    "evidence_refs": [{
+                        "file": "sources/org/example/CustomRenderer.java",
+                        "symbol": "CustomRenderer::custom_media_pipeline_candidate",
+                        "line": 31,
+                    }],
+                }],
+            },
+            "findings": [],
+        })
+        self.assertEqual("CUSTOM_PLAYER_CANDIDATE", result["architecture"])
+        self.assertEqual("UNKNOWN", result["cloudstream_capability"])
+        self.assertEqual(31, result["evidence_refs"][0]["line"])
+
     def test_webview_summary_alone_reaches_architecture_profile(self):
         result = build_playback_architecture({
             "playback_summary": {
