@@ -48,14 +48,17 @@ class JadxEngine(AnalyzerEngine):
         version = self.detect_version()
         out_dir = work_dir / "jadx_out"
         class_targets = [c for c in (target_packages or []) if c and "." in c][:60]
+        # Small target sets often mean the app's business classes are obfuscated or live
+        # outside the manifest package. In that case a bounded broad pass is more useful.
+        use_broad_fallback = not class_targets or len(class_targets) <= 12
         started = time.monotonic()
         rc = 0
         out_parts: List[str] = []
         err_parts: List[str] = []
         elapsed_ms = 0
         try:
-            if class_targets:
-                # JADX 1.5.x supports one exact class per invocation; avoid whole-app decompilation.
+            if class_targets and not use_broad_fallback:
+                # JADX 1.5.x supports one exact class per invocation; target larger known class sets.
                 for class_name in class_targets:
                     remaining = timeout_seconds - int(time.monotonic() - started)
                     if remaining <= 0:
@@ -109,10 +112,10 @@ class JadxEngine(AnalyzerEngine):
         for java_file in sources_root.rglob("*.java"):
             rel = java_file.relative_to(sources_root).as_posix()
             rel_class = rel.removesuffix(".java")
-            if target_class_paths and not any(rel_class == target or rel_class.startswith(target + "$") for target in target_class_paths):
+            if target_class_paths and not use_broad_fallback and not any(rel_class == target or rel_class.startswith(target + "$") for target in target_class_paths):
                 continue
             scanned_files += 1
-            if scanned_files > 1500:
+            if scanned_files > 10000:
                 break
             try:
                 content = java_file.read_text(encoding="utf-8", errors="ignore")
@@ -139,8 +142,8 @@ class JadxEngine(AnalyzerEngine):
         notes: List[str] = []
         if rc != 0:
             notes.append("JADX finished with partial warnings/errors; inspect individual class coverage.")
-        if not class_targets:
-            notes.append("No exact class targets were discovered by structural analysis; JADX used a broad fallback pass.")
+        if use_broad_fallback:
+            notes.append("JADX used a bounded broad fallback because the structural target set was small or unavailable; this improves coverage for obfuscated application packages.")
 
         return EngineOutput(
             run=EngineRun(
