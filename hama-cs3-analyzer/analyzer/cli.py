@@ -10,6 +10,7 @@ from analyzer.orchestrator import AdaptiveApkOrchestrator
 from analyzer.report_renderer import write_html_report, write_json_report
 from analyzer.cs3_generator import generate_cs3_package
 from analyzer.cs3_64tv import build_64tv_package, verify_64tv_package
+from analyzer.har_64tv import ingest_har_file
 from analyzer.cs3_preflight import validate_integration_contract
 from analyzer.cs3_manifest import verify_generation_manifest
 from analyzer.universal_orchestrator import UniversalAnalysisOrchestrator, universal_report_to_generator_input
@@ -40,6 +41,10 @@ def main(argv: list[str] | None = None) -> int:
     native_p.add_argument("report", type=Path, help="Universal or APK analysis JSON report.")
     native_p.add_argument("--out-dir", type=Path, default=Path("./out_64tv"), help="Output directory or .cs3 file path.")
     native_p.add_argument("--plugin-name", type=str, default=None, help="Optional display name.")
+    har_p = sub.add_parser("ingest-64tv-har", help="Extract catalog data from a user-provided authorized HAR capture.")
+    har_p.add_argument("har", type=Path, help="HAR file containing captured response bodies.")
+    har_p.add_argument("--base-report", type=Path, default=None, help="Optional APK/universal analysis JSON report.")
+    har_p.add_argument("--out", type=Path, default=Path("./out_64tv/enriched_report.json"), help="Enriched report output path.")
     native_verify_p = sub.add_parser("verify-64tv-cs3", help="Verify a native 64 TV .cs3 package.")
     native_verify_p.add_argument("package", type=Path, help="Path to .cs3 ZIP package.")
     args = parser.parse_args(argv)
@@ -100,6 +105,19 @@ def main(argv: list[str] | None = None) -> int:
             "universal_report": str(output),
             "cs3_generation_available": True,
             "limitations": report["limitations"],
+        }, indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "ingest-64tv-har":
+        try:
+            report = ingest_har_file(args.har, args.out, args.base_report)
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as ex:
+            print(f"Could not ingest HAR capture: {ex}", file=sys.stderr)
+            return 2
+        print(json.dumps({
+            "report": str(args.out),
+            "catalog_counts": {key: len(value) for key, value in report["catalog"].items()},
+            "confirmed_source_operations": len(report["source_adapter"]["operations"]),
+            "credentials_saved": False,
         }, indent=2, ensure_ascii=False))
         return 0
     if args.command == "verify-64tv-cs3":
