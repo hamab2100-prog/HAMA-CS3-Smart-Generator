@@ -49,6 +49,17 @@ class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
         """
         self.assertTrue(_webview_media_candidate(source))
 
+    def test_kotlin_style_webresource_response_constructor_is_a_candidate(self):
+        from analyzer.engines.jadx_engine import _webview_media_candidate
+        source = """
+            class MediaBridge : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                    return WebResourceResponse("video/mp4", "UTF-8", stream)
+                }
+            }
+        """
+        self.assertTrue(_webview_media_candidate(source))
+
     def test_webview_without_media_interception_is_not_a_candidate(self):
         from analyzer.engines.jadx_engine import _webview_media_candidate
         source = """
