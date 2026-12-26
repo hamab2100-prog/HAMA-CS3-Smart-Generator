@@ -1,6 +1,9 @@
 from __future__ import annotations
 import unittest
+import tempfile
+from pathlib import Path
 from analyzer.har_64tv import enrich_report_from_har
+from analyzer.cs3_64tv import build_64tv_package
 
 
 def har_entry(url, body, mime="application/json", headers=None):
@@ -74,6 +77,17 @@ class Har64TvTests(unittest.TestCase):
         report = enrich_report_from_har({"log": {"entries": [entry, entry]}})
         self.assertEqual(len(report["source_adapter"]["operations"]), 1)
         self.assertEqual(len(report["catalog"]["channels"]), 1)
+
+    def test_har_evidence_generates_a_verifiable_native_package(self):
+        har = {"log": {"entries": [har_entry(
+            "https://api.example.test/v1/channels",
+            '{"channels":[{"id":"1","name":"News"}]}'
+        )]}}
+        report = enrich_report_from_har(har)
+        with tempfile.TemporaryDirectory() as tmp:
+            result = build_64tv_package(report, Path(tmp) / "Captured TV.cs3")
+            self.assertEqual(result["generation_status"], "READY")
+            self.assertTrue(result["verification"]["valid"])
 
     def test_signed_stream_url_is_not_embedded(self):
         body = '{"channels":[{"id":"1","name":"News","stream_url":"https://media.example.test/live?token=private"}]}'
