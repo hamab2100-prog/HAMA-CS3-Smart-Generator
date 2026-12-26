@@ -1,0 +1,41 @@
+services:
+  analyzer-api:
+    build:
+      context: .
+      dockerfile: service/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      HAMA_API_TOKENS: ${HAMA_API_TOKENS:?Set HAMA_API_TOKENS in the host environment}
+      HAMA_DATA_DIR: /var/lib/hama
+      HAMA_MAX_UPLOAD_BYTES: "262144000"
+      HAMA_MAX_CONCURRENT_JOBS: "2"
+      HAMA_JOB_TIMEOUT_SECONDS: "900"
+    volumes:
+      - hama-jobs:/var/lib/hama
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=1g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 4g
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - analyzer-internal
+
+volumes:
+  hama-jobs:
+
+networks:
+  analyzer-internal:
+    internal: true
