@@ -13,6 +13,7 @@ from analyzer.cache import SmartCache
 from analyzer.content_classifier import classify_signals, summarize_content_domains, summarize_playback
 from analyzer.engines.base import AnalyzerEngine, EngineOutput
 from analyzer.engines.zip_engine import ZipAnalyzerEngine, _has_apk_signing_block
+from analyzer.engines.jadx_engine import _prioritize_application_sources
 from analyzer.envelope import (
     DEFAULT_CHUNK_SIZE,
     EnvelopeError,
@@ -92,6 +93,31 @@ class _MockEngine(AnalyzerEngine):
 
 
 class PhaseCAnalyzerTests(unittest.TestCase):
+
+    def test_jadx_source_prioritization_uses_discovered_package_not_fixed_vendor(self) -> None:
+        root = self.tmp / "sources"
+        app = root / "org" / "example" / "player" / "HomeActivity.java"
+        app.parent.mkdir(parents=True)
+        app.write_text("class HomeActivity {}", encoding="utf-8")
+        dependency = root / "com" / "google" / "android" / "Library.java"
+        dependency.parent.mkdir(parents=True)
+        dependency.write_text("class Library {}", encoding="utf-8")
+        result = _prioritize_application_sources(
+            [dependency, app], root, ["org.example.player.HomeActivity"]
+        )
+        self.assertEqual([app], result)
+
+    def test_jadx_source_prioritization_falls_back_without_guessed_package(self) -> None:
+        root = self.tmp / "sources"
+        app = root / "org" / "example" / "HomeActivity.java"
+        app.parent.mkdir(parents=True)
+        app.write_text("class HomeActivity {}", encoding="utf-8")
+        dependency = root / "com" / "vendor" / "Library.java"
+        dependency.parent.mkdir(parents=True)
+        dependency.write_text("class Library {}", encoding="utf-8")
+        result = _prioritize_application_sources([dependency, app], root, [])
+        self.assertEqual(sorted([app, dependency]), result)
+
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="hama_cs3_test_"))
 
