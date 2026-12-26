@@ -39,6 +39,16 @@ def build_playback_architecture(report: dict[str, Any]) -> dict[str, Any]:
                     "line": ref.get("line"),
                 })
     custom_player_refs = []
+    for candidate in _list(summary.get("custom_player_candidates")):
+        if not isinstance(candidate, dict) or str(candidate.get("status", "")).upper() != "INFERRED":
+            continue
+        for ref in _list(candidate.get("evidence_refs")):
+            if isinstance(ref, dict):
+                custom_player_refs.append({
+                    "file": str(ref.get("file", "")),
+                    "symbol": str(ref.get("symbol") or ""),
+                    "line": ref.get("line"),
+                })
     for finding in findings:
         if not isinstance(finding, dict):
             continue
