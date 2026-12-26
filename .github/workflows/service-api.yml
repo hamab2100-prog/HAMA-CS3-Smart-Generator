@@ -17,9 +17,20 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: hama-cs3-analyzer
+        working-directory: source/hama-cs3-analyzer
     steps:
-      - uses: actions/checkout@v4
+      - name: Download repository source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            -o source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
