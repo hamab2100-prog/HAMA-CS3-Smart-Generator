@@ -222,25 +222,30 @@ def summarize_playback(findings: List[Finding], libraries: List[str]) -> Dict[st
         if "ffmpeg" in blob:
             players.add("FFmpeg")
 
-    external_handoff_candidates = [
-        {
-            "status": "INFERRED",
-            "evidence_refs": [
-                {
-                    "file": f.evidence[0].file_path,
-                    "symbol": f.evidence[0].symbol,
-                    "line": f.evidence[0].line,
-                }
-            ] if f.evidence else [],
-        }
-        for f in playback_findings
-        if f.metadata.get("signal_kind") == "playback_handoff_candidate"
-    ]
+    def candidate_refs(signal_kind: str) -> List[Dict[str, Any]]:
+        return [
+            {
+                "status": "INFERRED",
+                "evidence_refs": [
+                    {
+                        "file": f.evidence[0].file_path,
+                        "symbol": f.evidence[0].symbol,
+                        "line": f.evidence[0].line,
+                    }
+                ] if f.evidence else [],
+            }
+            for f in playback_findings
+            if f.metadata.get("signal_kind") == signal_kind
+        ]
+
+    external_handoff_candidates = candidate_refs("playback_handoff_candidate")
+    webview_media_candidates = candidate_refs("webview_media_handoff_candidate")
 
     return {
         "players_detected": sorted(players),
         "formats_referenced": sorted(formats),
         "external_handoff_candidates": external_handoff_candidates,
+        "webview_media_candidates": webview_media_candidates,
         "evidence_count": len(playback_findings),
         "headers_policy": "Custom headers/DRM/SSL Pinning bypasses are NOT extracted or assumed authorized.",
         "stream_validity_note": "Format or player references do NOT prove any stream URL is live or authorized.",
