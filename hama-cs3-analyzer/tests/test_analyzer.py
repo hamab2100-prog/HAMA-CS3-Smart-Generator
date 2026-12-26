@@ -267,8 +267,8 @@ class PhaseCAnalyzerTests(unittest.TestCase):
         by_name = {r.engine: r for r in report.engine_runs}
         self.assertEqual(by_name["AAPT2"].fallback_used, "ANDROGUARD")
         self.assertEqual(by_name["JADX"].status, EngineStatus.SKIPPED)
-        self.assertEqual(report.content_summary["LIVE_TV"]["status"], "CONFIRMED")
-        self.assertEqual(report.content_summary["CHANNELS"]["status"], "CONFIRMED")
+        self.assertEqual(report.content_summary["LIVE_TV"]["status"], "INFERRED")
+        self.assertEqual(report.content_summary["CHANNELS"]["status"], "INFERRED")
         self.assertEqual(report.content_summary["MOVIES"]["status"], "UNKNOWN")
         self.assertEqual(report.content_summary["SERIES"]["status"], "UNKNOWN")
         self.assertIn("ExoPlayer2", report.playback_summary["players_detected"])
@@ -318,7 +318,7 @@ class PhaseCAnalyzerTests(unittest.TestCase):
         playback = summarize_playback(findings, [])
         self.assertIn("HLS_M3U8", playback["formats_referenced"])
         summary = summarize_content_domains(findings)
-        self.assertEqual(summary["MOVIES"]["status"], "CONFIRMED")
+        self.assertEqual(summary["MOVIES"]["status"], "INFERRED")
         self.assertEqual(summary["SERIES"]["status"], "UNKNOWN")
 
     def test_policy_caps_across_varying_chunk_sizes(self) -> None:
