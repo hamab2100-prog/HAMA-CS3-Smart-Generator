@@ -14,9 +14,21 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
+      # This repository uses SHA-256 Git objects. Download the source archive
+      # through the GitHub API instead of git checkout, whose runner-side
+      # SHA-1 initialization is incompatible with this repository format.
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/tarball/main" \
+            -o source.tar.gz
+          mkdir source
+          tar -xzf source.tar.gz --strip-components=1 -C source
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -24,9 +36,9 @@ jobs:
       - name: Create Android project wrapper
         run: |
           flutter create --platforms=android --org com.hama.cs3 mobile_build
-          cp mobile/pubspec.yaml mobile_build/pubspec.yaml
+          cp source/mobile/pubspec.yaml mobile_build/pubspec.yaml
           rm -rf mobile_build/lib
-          cp -R mobile/lib mobile_build/lib
+          cp -R source/mobile/lib mobile_build/lib
       - name: Resolve dependencies
         working-directory: mobile_build
         run: flutter pub get
