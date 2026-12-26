@@ -62,6 +62,9 @@ def _normalize_for_match(text: str) -> str:
 
 def _classify_signal(signal: Dict[str, Any]) -> List[ContentDomain]:
     kind = str(signal.get("kind", ""))
+    if kind == "playback_handoff_candidate":
+        # A static VIEW/URI/MIME pattern is only an inferred handoff candidate.
+        return [ContentDomain.PLAYBACK]
     if kind == "manifest":
         return [ContentDomain.MANIFEST]
     if kind == "native" or (
@@ -216,9 +219,25 @@ def summarize_playback(findings: List[Finding], libraries: List[str]) -> Dict[st
         if "ffmpeg" in blob:
             players.add("FFmpeg")
 
+    external_handoff_candidates = [
+        {
+            "status": "INFERRED",
+            "evidence_refs": [
+                {
+                    "file": f.evidence[0].file_path,
+                    "symbol": f.evidence[0].symbol,
+                    "line": f.evidence[0].line,
+                }
+            ] if f.evidence else [],
+        }
+        for f in playback_findings
+        if f.metadata.get("signal_kind") == "playback_handoff_candidate"
+    ]
+
     return {
         "players_detected": sorted(players),
         "formats_referenced": sorted(formats),
+        "external_handoff_candidates": external_handoff_candidates,
         "evidence_count": len(playback_findings),
         "headers_policy": "Custom headers/DRM/SSL Pinning bypasses are NOT extracted or assumed authorized.",
         "stream_validity_note": "Format or player references do NOT prove any stream URL is live or authorized.",
