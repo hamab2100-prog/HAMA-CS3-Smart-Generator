@@ -142,7 +142,7 @@ class JadxEngine(AnalyzerEngine):
             if "WebViewClient" in content and "shouldInterceptRequest" in content:
                 architecture_markers.append(("webview_request_interception", "WebView request interception is implemented in this app class.", "shouldInterceptRequest"))
             if _has_explicit_okhttp_transport_callsite(content):
-                token = "newCall" if re.search(r"\\.newCall\\s*\\(", content) else "execute"
+                token = "newCall" if re.search(r"\.newCall\s*\(", content) else "execute"
                 architecture_markers.append(("http_transport", "An explicit OkHttp Call creation/execution site is present in this app class.", token))
             if "FirebaseFirestore" in content or "FirebaseDatabase" in content:
                 token = "FirebaseFirestore" if "FirebaseFirestore" in content else "FirebaseDatabase"
@@ -150,7 +150,7 @@ class JadxEngine(AnalyzerEngine):
             if "SharedPreferences" in content and ("getString(" in content or "putString(" in content):
                 token = "SharedPreferences"
                 architecture_markers.append(("local_configuration_storage", "Application configuration is read from or written to local preferences.", token))
-            if "System.loadLibrary(" in content and re.search(r"native\\s+\\w+", content):
+            if "System.loadLibrary(" in content and re.search(r"native\s+\w+", content):
                 architecture_markers.append(("native_runtime_boundary", "A native library and native method boundary is present; its internal behavior is not inferred.", "System.loadLibrary"))
             json_fields = sorted(set(re.findall(
                 r"\\.getString\\(\\s*['\\"]([A-Za-z0-9_]{1,48})['\\"]\\s*\\)",
@@ -163,7 +163,7 @@ class JadxEngine(AnalyzerEngine):
                 if len(raw_signals) >= 400:
                     break
                 token_index = content.find(token)
-                source_line = content.count("\\n", 0, token_index) + 1 if token_index >= 0 else None
+                source_line = content.count("\n", 0, token_index) + 1 if token_index >= 0 else None
                 raw_signals.append({
                     "engine": self.name,
                     "kind": "application_architecture",
@@ -178,7 +178,7 @@ class JadxEngine(AnalyzerEngine):
                 for match in matches[:6]:
                     if len(raw_signals) >= 400:
                         break
-                    match_obj = re.search(r"\\b" + re.escape(match) + r"\\b", content)
+                    match_obj = re.search(r"\b" + re.escape(match) + r"\b", content)
                     source_line = content.count("\\n", 0, match_obj.start()) + 1 if match_obj else None
                     raw_signals.append(
                         {
