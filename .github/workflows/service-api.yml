@@ -14,7 +14,7 @@ permissions:
 jobs:
   service-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - name: Download repository source archive
         env:
@@ -47,3 +47,77 @@ jobs:
       - name: Build service container
         working-directory: source/hama-cs3-analyzer
         run: docker build -f service/Dockerfile -t hama-cs3-service:test .
+      - name: Exercise real API, analyzer CLI, and generator with a synthetic APK
+        working-directory: source/hama-cs3-analyzer
+        env:
+          HAMA_CI_TOKEN: ci-only-token-not-a-production-secret
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("synthetic-service-test.apk", "w", zipfile.ZIP_DEFLATED) as apk:
+              apk.writestr("AndroidManifest.xml", b"\x03\x00\x08\x00synthetic-manifest")
+              apk.writestr("classes.dex", b"dex\\n035\\x00synthetic-fixture-only")
+              apk.writestr("resources.arsc", b"synthetic-resource-table")
+          PY
+          NETWORK="hama-ci-internal-$"
+          CONTAINER="hama-ci-service-$"
+          VOLUME="hama-ci-data-$"
+          cleanup() {
+            docker logs "$CONTAINER" || true
+            docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+            docker network rm "$NETWORK" >/dev/null 2>&1 || true
+            docker volume rm "$VOLUME" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker network create --internal "$NETWORK"
+          docker volume create "$VOLUME"
+          docker run -d --name "$CONTAINER" --network "$NETWORK" \
+            -p 127.0.0.1:18000:8000 --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=1g \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --memory 4g --cpus 2 --pids-limit 256 \
+            -e HAMA_API_TOKENS="$HAMA_CI_TOKEN" \
+            -e HAMA_DATA_DIR=/var/lib/hama \
+            -v "$VOLUME":/var/lib/hama hama-cs3-service:test
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18000/v1/health >/dev/null; then break; fi
+            if [[ "$attempt" == 60 ]]; then echo "Service did not become healthy"; exit 1; fi
+            sleep 2
+          done
+          curl -fsS -H "Authorization: Bearer $HAMA_CI_TOKEN" \
+            -F "file=@synthetic-service-test.apk" \
+            http://127.0.0.1:18000/v1/jobs > created.json
+          JOB_ID="$(python -c 'import json; print(json.load(open("created.json"))["job_id"])')"
+          for attempt in $(seq 1 360); do
+            curl -fsS -H "Authorization: Bearer $HAMA_CI_TOKEN" \
+              "http://127.0.0.1:18000/v1/jobs/$JOB_ID" > job.json
+            STATUS="$(python -c 'import json; print(json.load(open("job.json"))["status"])')"
+            if [[ "$STATUS" == "completed" ]]; then break; fi
+            if [[ "$STATUS" == "failed" ]]; then
+              cat job.json
+              echo "Synthetic analyzer job failed"
+              exit 1
+            fi
+            if [[ "$attempt" == 360 ]]; then echo "Synthetic analyzer job timed out"; exit 1; fi
+            sleep 2
+          done
+          curl -fsS -H "Authorization: Bearer $HAMA_CI_TOKEN" \
+            "http://127.0.0.1:18000/v1/jobs/$JOB_ID/report" -o report.json
+          curl -fsS -H "Authorization: Bearer $HAMA_CI_TOKEN" \
+            "http://127.0.0.1:18000/v1/jobs/$JOB_ID/artifact" -o preparation.zip
+          python - <<'PY'
+          import json, zipfile
+          report = json.load(open("report.json", encoding="utf-8"))
+          assert report["schema"] == "hama.cs3.universal-analysis/v1"
+          assert report["artifact"]["kind"] == "ANDROID_APK"
+          with zipfile.ZipFile("preparation.zip") as archive:
+              names = set(archive.namelist())
+              assert "integration_preflight.json" in names
+              assert "provider_contract.json" in names
+              status = json.loads(archive.read("HAMA_GENERATION_STATUS.json"))
+          assert status["artifact_type"] == "CLOUDSTREAM_PROJECT_SCAFFOLD_NOT_INSTALLABLE_CS3"
+          assert status["runtime_verified"] is False
+          assert not any(name.endswith(".cs3") for name in names)
+          print("SYNTHETIC_API_ANALYZER_GENERATOR_E2E_OK")
+          PY
