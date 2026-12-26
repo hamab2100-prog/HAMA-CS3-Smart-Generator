@@ -1,0 +1,41 @@
+name: Android APK Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Create Android project wrapper
+        run: |
+          flutter create --platforms=android --org com.hama.cs3 mobile_build
+          cp mobile/pubspec.yaml mobile_build/pubspec.yaml
+          rm -rf mobile_build/lib
+          cp -R mobile/lib mobile_build/lib
+      - name: Resolve dependencies
+        working-directory: mobile_build
+        run: flutter pub get
+      - name: Analyze Dart source
+        working-directory: mobile_build
+        run: dart analyze
+      - name: Build debug APK
+        working-directory: mobile_build
+        run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HAMA-CS3-Smart-Generator-Android-debug
+          path: mobile_build/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
