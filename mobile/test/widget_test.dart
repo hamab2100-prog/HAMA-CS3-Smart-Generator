@@ -8,6 +8,8 @@ import 'package:hama_cs3_smart_generator/main.dart';
 void main() {
   testWidgets('upload page is independent from analysis and download pages', (tester) async {
     await tester.pumpWidget(const HamaApp());
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
     expect(find.text('HAMA CS3'), findsOneWidget);
     expect(find.text('رفع تطبيق APK'), findsOneWidget);
     expect(find.text('بدء التحليل والتحويل'), findsOneWidget);
