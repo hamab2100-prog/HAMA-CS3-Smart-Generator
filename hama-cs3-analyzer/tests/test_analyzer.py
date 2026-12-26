@@ -11,6 +11,7 @@ from typing import Dict, List, Optional
 
 from analyzer.cache import SmartCache
 from analyzer.content_classifier import classify_signals, summarize_content_domains, summarize_playback
+from analyzer.content_classifier import _is_application_code_signal
 from analyzer.engines.base import AnalyzerEngine, EngineOutput
 from analyzer.engines.zip_engine import ZipAnalyzerEngine, _has_apk_signing_block
 from analyzer.engines.jadx_engine import _prioritize_application_sources
@@ -93,6 +94,25 @@ class _MockEngine(AnalyzerEngine):
 
 
 class PhaseCAnalyzerTests(unittest.TestCase):
+
+    def test_generic_application_package_is_not_filtered_as_a_dependency(self) -> None:
+        self.assertTrue(_is_application_code_signal({
+            "file": "sources/org/example/streamer/HomeRepository.java"
+        }))
+        self.assertTrue(_is_application_code_signal({
+            "file": "smali_classes2/org/example/streamer/Player.smali"
+        }))
+
+    def test_known_dependency_namespaces_remain_excluded(self) -> None:
+        for path in (
+            "sources/androidx/media3/exoplayer/ExoPlayerImpl.java",
+            "sources/com/google/gson/Gson.java",
+            "sources/kotlin/collections/CollectionsKt.java",
+            "smali_classes2/okhttp3/OkHttpClient.smali",
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(_is_application_code_signal({"file": path}))
+
 
     def test_jadx_source_prioritization_uses_discovered_package_not_fixed_vendor(self) -> None:
         root = self.tmp / "sources"
