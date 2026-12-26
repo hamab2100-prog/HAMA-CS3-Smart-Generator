@@ -30,6 +30,11 @@ DATA_MODELS = [
     "MediaItem", "Category", "Season", "Episode", "PlaybackSource", "Subtitle",
 ]
 ENGINES = [
+    {"id": "apk_unpacker", "responsibility": "Validate APK archive, multidex layout, manifest, resources, and native libraries"},
+    {"id": "dex_semantic_analyzer", "responsibility": "Resolve class inheritance, declared methods, and bounded call relationships"},
+    {"id": "webview_network_bridge", "responsibility": "Identify WebView interception and HTTP transport boundaries without inventing requests"},
+    {"id": "native_runtime_boundary", "responsibility": "Detect JNI dependencies and block unsupported native-only behavior"},
+    {"id": "evidence_correlator", "responsibility": "Join source, DEX, manifest, and request evidence with provenance"},
     {"id": "plugin_lifecycle", "responsibility": "Plugin entry point and MainAPI registration"},
     {"id": "provider_operations", "responsibility": "Home, categories, search, details and episodes"},
     {"id": "content_models", "responsibility": "Typed media, season, episode and category mapping"},
@@ -81,6 +86,8 @@ def build_plugin_architecture(report: dict[str, Any]) -> dict[str, Any]:
         "engines": [dict(item) for item in ENGINES],
         "runtime_requirements": {
             "network_operations": "CONFIRMED_EVIDENCE_ONLY",
+            "native_bridge": "REQUIRED_WHEN_NATIVE_RUNTIME_BOUNDARY_IS_DETECTED",
+            "webview_transport": "MODEL_ONLY_WHEN_REQUEST_AND_RESPONSE_BEHAVIOR_IS_CONFIRMED",
             "authentication": "APP_SPECIFIC_ADAPTER_REQUIRED",
             "session_storage": "SECURE_HOST_STORAGE_REQUIRED",
             "playback": "RESOLVER_OR_EXTRACTOR_EVIDENCE_REQUIRED",
