@@ -31,7 +31,7 @@ CALL_FAMILIES = {
     "FIREBASE_DATABASE": r"\b(?:FirebaseDatabase|FirebaseFirestore)\b",
     "JSON_OBJECT": r"\b(?:JSONObject|JSONArray|JsonObject|JsonArray)\b",
     "HTTP_URL_CONNECTION": r"\b(?:HttpURLConnection|URL\.openConnection)\b",
-    "OKHTTP": r"\b(?:OkHttpClient|Request\.Builder|\.newCall\s*\()\b",
+    "OKHTTP": r"\b(?:OkHttpClient|Request\.Builder)\b|\.newCall\s*\(",
     "RETROFIT": r"\b(?:Retrofit|@GET|@POST|@Query)\b",
     "NATIVE_JNI": r"\b(?:System\.loadLibrary|native\s+\w+)\b",
     "PREFERENCES": r"\b(?:SharedPreferences|getSharedPreferences)\b",
