@@ -131,8 +131,11 @@ class _UploadPageState extends State<UploadPage> {
     final access = token.text.trim();
     if (selected == null || selected.bytes == null) return;
     final uri = Uri.tryParse(base);
-    if (uri == null || !uri.hasAuthority || (uri.scheme != 'https' && uri.scheme != 'http')) {
-      setState(() => status = 'أدخل عنوان خدمة صحيحاً يبدأ بـ https://');
+    final localDevelopmentHost = uri != null &&
+        (uri.host == 'localhost' || uri.host == '127.0.0.1' || uri.host == '10.0.2.2');
+    if (uri == null || !uri.hasAuthority ||
+        (uri.scheme != 'https' && !(uri.scheme == 'http' && localDevelopmentHost))) {
+      setState(() => status = 'أدخل عنوان خدمة HTTPS صحيحاً (يسمح بـ localhost للتجربة فقط)');
       return;
     }
     if (access.isEmpty) {
