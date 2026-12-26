@@ -1,5 +1,6 @@
 import unittest
 
+from analyzer.content_classifier import classify_signals, summarize_playback
 from analyzer.engines.jadx_engine import _external_media_intent_candidate
 from analyzer.playback_architecture import build_playback_architecture
 
@@ -65,6 +66,36 @@ class ExternalPlaybackIntentCandidateTests(unittest.TestCase):
             }
         """
         self.assertFalse(_webview_media_candidate(source))
+
+    def test_webview_candidate_survives_classification_and_playback_summary(self):
+        raw = [{
+            "engine": "JADX",
+            "kind": "webview_media_handoff_candidate",
+            "confidence": "INFERRED",
+            "file": "sources/app/MediaBridge.java",
+            "line": 27,
+            "symbol": "MediaBridge::webview_media_interception_candidate",
+            "text": "WebViewClient interception constructs WebResourceResponse for video/mp4.",
+        }]
+        findings = classify_signals(raw)
+        self.assertEqual(1, len(findings))
+        self.assertEqual("webview_media_handoff_candidate", findings[0].metadata["signal_kind"])
+        summary = summarize_playback(findings, [])
+        self.assertEqual(1, len(summary["webview_media_candidates"]))
+        self.assertEqual(27, summary["webview_media_candidates"][0]["evidence_refs"][0]["line"])
+        profile = build_playback_architecture({
+            "playback_summary": summary,
+            "findings": [{
+                "metadata": {"signal_kind": findings[0].metadata["signal_kind"]},
+                "evidence": [{
+                    "file_path": findings[0].evidence[0].file_path,
+                    "symbol": findings[0].evidence[0].symbol,
+                    "line": findings[0].evidence[0].line,
+                }],
+            }],
+        })
+        self.assertEqual("WEBVIEW_MEDIA_CANDIDATE", profile["architecture"])
+        self.assertEqual("UNKNOWN", profile["cloudstream_capability"])
 
 
 class PlaybackArchitectureProfileTests(unittest.TestCase):
