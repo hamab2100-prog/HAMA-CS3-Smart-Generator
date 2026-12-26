@@ -129,6 +129,7 @@ class ApkInspection {
     required this.assets,
     required this.nativeLibraries,
     required this.hasManifest,
+    required this.manifestDecoded,
     required this.signals,
     required this.technologies,
     required this.packageName,
@@ -144,6 +145,7 @@ class ApkInspection {
   final int assets;
   final int nativeLibraries;
   final bool hasManifest;
+  final bool manifestDecoded;
   final List<String> signals;
   final List<String> technologies;
   final String? packageName;
@@ -161,11 +163,17 @@ class ApkAnalysisEngine {
     final files = archive.files;
     final dex = DexStaticEngine.inspect(files);
     final manifestEntries = files.where((entry) => entry.name == 'AndroidManifest.xml');
-    final manifest = manifestEntries.isEmpty
-        ? null
-        : AndroidManifestEngine.inspect(
-            Uint8List.fromList(manifestEntries.first.content as List<int>),
-          );
+    AndroidManifestInspection? manifest;
+    var manifestDecodeFailed = false;
+    if (manifestEntries.isNotEmpty) {
+      try {
+        manifest = AndroidManifestEngine.inspect(
+          Uint8List.fromList(manifestEntries.first.content as List<int>),
+        );
+      } on FormatException {
+        manifestDecodeFailed = true;
+      }
+    }
     final corpus = dex.strings.join(' ').toLowerCase();
     final technologies = TechnologySignatureEngine.detect(corpus);
     final capabilities = ContentCapabilityEngine.detect(corpus);
@@ -187,6 +195,11 @@ class ApkAnalysisEngine {
         signals.add('مؤشر دالة Cloudstream: $hook');
       }
     }
+    if (manifestDecodeFailed) {
+      signals.add('تعذر فك AndroidManifest binary XML');
+    } else if (manifest != null) {
+      signals.add('تم فك AndroidManifest واستخراج بيانات التطبيق');
+    }
     if (technologies.isNotEmpty) {
       signals.add('مؤشرات تقنيات: $technologies');
     }
@@ -196,7 +209,8 @@ class ApkAnalysisEngine {
       resources: files.where((entry) => entry.name.startsWith('res/')).length,
       assets: files.where((entry) => entry.name.startsWith('assets/')).length,
       nativeLibraries: files.where((entry) => entry.name.startsWith('lib/')).length,
-      hasManifest: files.any((entry) => entry.name == 'AndroidManifest.xml'),
+      hasManifest: manifestEntries.isNotEmpty,
+      manifestDecoded: manifest != null,
       signals: List.unmodifiable(signals.toList()..sort()),
       technologies: List.unmodifiable(technologies),
       packageName: manifest?.packageName,
