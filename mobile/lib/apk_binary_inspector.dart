@@ -12,6 +12,7 @@ class AndroidDexInspection {
     required this.classDescriptors,
     required this.superDescriptors,
     required this.methodSymbols,
+    required this.declaredMethodSymbols,
   });
   final int stringCount;
   final int classCount;
@@ -20,9 +21,20 @@ class AndroidDexInspection {
   final List<String> classDescriptors;
   final List<String> superDescriptors;
   final List<String> methodSymbols;
+  final List<String> declaredMethodSymbols;
 }
 
 class AndroidDexInspector {
+  static int _advanceUleb(Uint8List data, int offset) {
+    for (var i = 0; i < 5; i++) {
+      if (offset + i >= data.length) {
+        throw const FormatException('Truncated DEX ULEB128');
+      }
+      if ((data[offset + i] & 0x80) == 0) return offset + i + 1;
+    }
+    throw const FormatException('Invalid DEX ULEB128');
+  }
+
   static AndroidDexInspection inspect(Uint8List data) {
     if (data.length < 112 ||
         data[0] != 0x64 || data[1] != 0x65 ||
@@ -145,6 +157,7 @@ class AndroidDexInspector {
 
     final classDescriptors = <String>[];
     final superDescriptors = <String>[];
+    final classDataOffsets = <int>[];
     for (var i = 0; i < classCount; i++) {
       final offset = classOffset + i * 32;
       final classIndex = u32(offset);
@@ -157,6 +170,39 @@ class AndroidDexInspector {
       superDescriptors.add(
         superIndex == 0xffffffff ? '' : typeDescriptors[superIndex],
       );
+      classDataOffsets.add(u32(offset + 24));
+    }
+
+    final declaredMethodSymbols = <String>[];
+    for (final classDataOffset in classDataOffsets) {
+      if (classDataOffset == 0) continue;
+      if (classDataOffset < 112 || classDataOffset >= data.length) {
+        throw const FormatException('DEX class_data offset is invalid');
+      }
+      var cursor = classDataOffset;
+      final staticFields = readUleb(cursor); cursor = _advanceUleb(data, cursor);
+      final instanceFields = readUleb(cursor); cursor = _advanceUleb(data, cursor);
+      final directMethods = readUleb(cursor); cursor = _advanceUleb(data, cursor);
+      final virtualMethods = readUleb(cursor); cursor = _advanceUleb(data, cursor);
+
+      for (var i = 0; i < staticFields + instanceFields; i++) {
+        readUleb(cursor); cursor = _advanceUleb(data, cursor);
+        readUleb(cursor); cursor = _advanceUleb(data, cursor);
+      }
+
+      for (final methodCount in [directMethods, virtualMethods]) {
+        var methodIndex = 0;
+        for (var i = 0; i < methodCount; i++) {
+          final diff = readUleb(cursor); cursor = _advanceUleb(data, cursor);
+          methodIndex += diff;
+          readUleb(cursor); cursor = _advanceUleb(data, cursor); // access_flags
+          readUleb(cursor); cursor = _advanceUleb(data, cursor); // code_off
+          if (methodIndex < 0 || methodIndex >= methodSymbols.length) {
+            throw const FormatException('DEX class_data method index is invalid');
+          }
+          declaredMethodSymbols.add(methodSymbols[methodIndex]);
+        }
+      }
     }
 
     return AndroidDexInspection(
@@ -167,6 +213,7 @@ class AndroidDexInspector {
       classDescriptors: List.unmodifiable(classDescriptors),
       superDescriptors: List.unmodifiable(superDescriptors),
       methodSymbols: List.unmodifiable(methodSymbols),
+      declaredMethodSymbols: List.unmodifiable(declaredMethodSymbols),
     );
   }
 }
