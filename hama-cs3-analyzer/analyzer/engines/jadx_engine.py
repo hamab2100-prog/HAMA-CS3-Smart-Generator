@@ -61,7 +61,7 @@ def _webview_media_candidate(content: str) -> bool:
     """
     webview_interception = (
         "WebViewClient" in content
-        and bool(re.search(r"\.shouldInterceptRequest\s*\(", content))
+        and bool(re.search(r"(?:\.|\b)shouldInterceptRequest\s*\(", content))
     )
     response_construction = bool(re.search(r"new\s+WebResourceResponse\s*\(", content))
     media_evidence = bool(re.search(
