@@ -264,9 +264,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
       setState(() { conversion = .4; conversionText = 'تجميع تقرير التحليل'; });
       final zip = Archive();
       final json = utf8.encode(const JsonEncoder.withIndent('  ').convert(data));
-      final readme = utf8.encode('HAMA CS3 PREPARATION EVIDENCE
-PARTIAL — NOT AN INSTALLABLE .cs3 PLUGIN.
-Contains static APK analysis only. Provider backend and Kotlin/DEX build are pending.');
+      final readme = utf8.encode('''HAMA CS3 PREPARATION EVIDENCE\nPARTIAL — NOT AN INSTALLABLE .cs3 PLUGIN.\nContains static APK analysis only. Provider backend and Kotlin/DEX build are pending.''');
       zip.addFile(ArchiveFile('analysis_report.json', json.length, json));
       zip.addFile(ArchiveFile('README.txt', readme.length, readme));
       setState(() { conversion = .78; conversionText = 'ضغط الحزمة والتحقق من سلامتها'; });
