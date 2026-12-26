@@ -1,1382 +1,394 @@
 import 'dart:convert';
 import 'dart:typed_data';
-
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-const Color gold = Color(0xFFD7B56D);
-const Color background = Color(0xFF080A0F);
-const Color panel = Color(0xFF151923);
-const int maxApkBytes = 350 * 1024 * 1024;
+const gold = Color(0xFFD7B56D);
+const bg = Color(0xFF080A0F);
+const panel = Color(0xFF151923);
+const maxApkBytes = 350 * 1024 * 1024;
 
 void main() => runApp(const HamaApp());
 
 class HamaApp extends StatelessWidget {
   const HamaApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    title: 'HAMA CS3 Smart Generator',
+    theme: ThemeData(brightness: Brightness.dark, scaffoldBackgroundColor: bg,
+      colorScheme: ColorScheme.fromSeed(seedColor: gold, brightness: Brightness.dark),
+      useMaterial3: true),
+    home: const UploadPage(),
+  );
+}
 
+class ApkReport {
+  const ApkReport({required this.fileName, required this.size, required this.sha,
+    required this.entries, required this.dex, required this.resources,
+    required this.assets, required this.nativeLibs, required this.manifest,
+    required this.signals});
+  final String fileName, size, sha;
+  final int entries, resources, assets, nativeLibs;
+  final List<String> dex, signals;
+  final bool manifest;
+}
+class EvidencePackage {
+  const EvidencePackage(this.name, this.bytes);
+  final String name;
+  final Uint8List bytes;
+}
 
-  Future<void> generatePreparationPackage() async {
-    final current = report;
-    if (current == null || generating || analyzing) return;
+class UploadPage extends StatefulWidget {
+  const UploadPage({super.key});
+  @override
+  State<UploadPage> createState() => _UploadPageState();
+}
+class _UploadPageState extends State<UploadPage> {
+  PlatformFile? file;
+  String status = 'بانتظار اختيار ملف APK';
+  Future<void> pick() async {
+    final result = await FilePicker.platform.pickFiles(type: FileType.custom,
+      allowedExtensions: const ['apk'], withData: true);
+    if (!mounted || result == null || result.files.isEmpty) return;
+    final picked = result.files.single;
+    setState(() {
+      file = picked.bytes != null && picked.size <= maxApkBytes ? picked : null;
+      status = picked.bytes == null ? 'تعذرت قراءة الملف' :
+        picked.size > maxApkBytes ? 'حجم الملف يتجاوز 350 MB' : 'تم اختيار الملف بنجاح';
+    });
+  }
+  void begin() {
+    final selected = file;
+    if (selected == null) return;
+    Navigator.push(context, MaterialPageRoute<void>(
+      builder: (_) => AnalysisPage(file: selected)));
+  }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: ListView(padding: const EdgeInsets.all(22), children: [
+      const _Header(),
+      const SizedBox(height: 32),
+      Container(padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(25),
+          gradient: const LinearGradient(colors: [Color(0xFF242A35), Color(0xFF11151D), Color(0xFF21190D)]),
+          border: Border.all(color: gold.withOpacity(.3))),
+        child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('APK TO CLOUDSTREAM WORKSPACE', style: TextStyle(color: gold, fontSize: 10, letterSpacing: 1.2)),
+          SizedBox(height: 18),
+          Text('من تطبيق حقيقي\nإلى إضافة CS3', style: TextStyle(fontSize: 29, height: 1.25, fontWeight: FontWeight.w900)),
+          SizedBox(height: 10),
+          Text('اختر ملف APK للانتقال إلى مساحة التحليل والتحويل. لكل مرحلة شريط تقدم مستقل.',
+            style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.7)),
+        ])),
+      const SizedBox(height: 30),
+      const _Section(number: '01', title: 'رفع التطبيق', subtitle: 'اختر ملف APK من ذاكرة الهاتف'),
+      const SizedBox(height: 14),
+      InkWell(onTap: pick, borderRadius: BorderRadius.circular(20),
+        child: Container(padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: file == null ? Colors.white12 : gold)),
+          child: Row(children: [
+            const Icon(Icons.cloud_upload_outlined, color: gold, size: 36),
+            const SizedBox(width: 14),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(file?.name ?? 'رفع تطبيق APK', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 5),
+              Text(file == null ? status : (file!.size / 1048576).toStringAsFixed(2) + ' MB • تم الاختيار',
+                style: const TextStyle(color: Colors.white54, fontSize: 11)),
+            ])),
+            const Icon(Icons.arrow_forward_ios, color: gold, size: 16),
+          ]))),
+      const SizedBox(height: 18),
+      SizedBox(height: 56, child: ElevatedButton.icon(
+        onPressed: file == null ? null : begin,
+        icon: const Icon(Icons.manage_search),
+        label: const Text('بدء التحليل والتحويل', style: TextStyle(fontWeight: FontWeight.w900)),
+        style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))))),
+      const SizedBox(height: 30),
+      const Center(child: Text('HAMA CS3 • SMART GENERATOR',
+        style: TextStyle(color: Colors.white30, fontSize: 9, letterSpacing: 1.6))),
+    ])));
+}
 
-    setState(() => generating = true);
+class AnalysisPage extends StatefulWidget {
+  const AnalysisPage({super.key, required this.file});
+  final PlatformFile file;
+  @override
+  State<AnalysisPage> createState() => _AnalysisPageState();
+}
+class _AnalysisPageState extends State<AnalysisPage> {
+  ApkReport? report;
+  EvidencePackage? evidence;
+  double analysis = 0, conversion = 0;
+  String analysisText = 'بدء الفحص...', conversionText = 'بانتظار اكتمال التحليل';
+  bool busy = false, converting = false;
+  String? error;
+  @override
+  void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => runAnalysis()); }
+
+  Future<void> runAnalysis() async {
+    final bytes = widget.file.bytes;
+    if (bytes == null || busy || report != null) return;
+    setState(() { busy = true; analysis = .02; analysisText = 'التحقق من ملف APK'; });
     try {
-      final reportData = <String, dynamic>{
+      if (bytes.length > maxApkBytes) throw StateError('حجم الملف أكبر من 350 MB');
+      final archive = ZipDecoder().decodeBytes(bytes, verify: true);
+      final files = archive.files.where((e) => e.isFile).toList();
+      setState(() { analysis = .25; analysisText = 'اكتمل فحص بنية الأرشيف'; });
+      final dex = files.where((e) => RegExp(r'(^|/)classes\d*\.dex$').hasMatch(e.name)).toList();
+      setState(() { analysis = .48; analysisText = 'اكتمل تعداد ملفات DEX'; });
+      final resources = files.where((e) => e.name.startsWith('res/')).length;
+      final assets = files.where((e) => e.name.startsWith('assets/')).length;
+      final libs = files.where((e) => e.name.startsWith('lib/')).length;
+      final manifest = files.any((e) => e.name == 'AndroidManifest.xml');
+      setState(() { analysis = .68; analysisText = 'اكتمل فحص الموارد والمكتبات'; });
+      final signals = <String>{};
+      for (final item in dex) {
+        final text = latin1.decode(item.content as List<int>, allowInvalid: true).toLowerCase();
+        if (text.contains('movie') || text.contains('film')) signals.add('مؤشرات أقسام أفلام');
+        if (text.contains('series') || text.contains('episode')) signals.add('مؤشرات أقسام مسلسلات');
+        if (text.contains('channel') || text.contains('live tv')) signals.add('مؤشرات بث مباشر');
+        if (text.contains('search')) signals.add('مؤشرات وظيفة البحث');
+        if (text.contains('retrofit') || text.contains('okhttp') || text.contains('ktor')) signals.add('مؤشرات مكتبات اتصال شبكي');
+      }
+      setState(() { analysis = .88; analysisText = 'اكتمل استخراج المؤشرات'; });
+      final result = ApkReport(fileName: widget.file.name,
+        size: (bytes.length / 1048576).toStringAsFixed(2) + ' MB',
+        sha: sha256.convert(bytes).toString(), entries: files.length,
+        dex: dex.map((e) => e.name).toList(), resources: resources,
+        assets: assets, nativeLibs: libs, manifest: manifest,
+        signals: signals.toList()..sort());
+      if (!mounted) return;
+      setState(() { report = result; analysis = 1; analysisText = 'اكتمل الفحص البنيوي الأولي'; busy = false; });
+      await prepareEvidence(result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { error = 'تعذر تحليل الملف: ' + e.toString(); analysisText = 'فشل التحليل'; busy = false; });
+    }
+  }
+
+  Future<void> prepareEvidence(ApkReport r) async {
+    // Evidence ZIP only. This is deliberately not represented as a .cs3 plugin.
+    setState(() { converting = true; conversion = .05; conversionText = 'إعداد تقرير التحليل للمولّد'; });
+    try {
+      final data = <String, dynamic>{
         'schema_version': 1,
-        'artifact_type': 'CS3_PREPARATION_PACKAGE_NOT_INSTALLABLE',
-        'generator': 'HAMA CS3 Smart Generator',
+        'artifact_type': 'CS3_PREPARATION_EVIDENCE_NOT_INSTALLABLE',
         'generation_status': 'PARTIAL',
-        'source_apk': {
-          'file_name': current.fileName,
-          'size': current.sizeLabel,
-          'sha256': current.sha256,
-          'archive_entries': current.entryCount,
-          'dex_files': current.dexFiles,
-          'resource_files': current.resourceCount,
-          'asset_files': current.assetCount,
-          'native_libraries': current.nativeLibraryCount,
-          'android_manifest_present': current.hasManifest,
-        },
-        'static_indicators': current.signals,
-        'limitations': [
-          'This is a preparation package, not an installable Cloudstream .cs3 plugin.',
-          'Static APK inspection does not confirm API endpoints, authentication, runtime behavior, or playback URLs.',
-          'A real provider backend and verified runtime evidence are still required.',
-          'Kotlin compilation, DEX packaging, and final Cloudstream compatibility validation have not been performed by this mobile action.',
-        ],
+        'source_apk': {'file_name': r.fileName, 'size': r.size, 'sha256': r.sha,
+          'archive_entries': r.entries, 'dex_files': r.dex, 'resource_files': r.resources,
+          'asset_files': r.assets, 'native_libraries': r.nativeLibs, 'manifest_present': r.manifest},
+        'static_indicators': r.signals,
+        'limitations': ['Not an installable Cloudstream .cs3 plugin.',
+          'No verified provider backend or runtime behavior.',
+          'Kotlin compilation, DEX packaging and Cloudstream validation are incomplete.']
       };
-      final reportJson = const JsonEncoder.withIndent('  ').convert(reportData);
-      const readme = '''
-HAMA CS3 — PREPARATION PACKAGE
-
-STATUS: PARTIAL — NOT AN INSTALLABLE .cs3 PLUGIN
-
-This package contains the static analysis report produced from the selected APK.
-It is intended as input/evidence for the next generator stage.
-
-Not included:
-- A verified app-specific provider backend.
-- Confirmed API endpoints or authentication implementation.
-- Working playback or stream resolution.
-- A compiled Cloudstream DEX plugin.
-- A final installable .cs3 archive.
-
-Do not install or rename this ZIP as a .cs3 file.
-The final plugin can be released only after evidence-backed implementation,
-Kotlin/DEX compilation, packaging, and compatibility validation.
-''';
-      final archive = Archive();
-      final reportBytes = utf8.encode(reportJson);
-      final readmeBytes = utf8.encode(readme);
-      archive.addFile(ArchiveFile('analysis_report.json', reportBytes.length, reportBytes));
-      archive.addFile(ArchiveFile('README.txt', readmeBytes.length, readmeBytes));
-      final zipBytes = ZipEncoder().encode(archive);
-      if (zipBytes == null || zipBytes.isEmpty) {
-        throw StateError('تعذر إنشاء ملف الحزمة');
-      }
-
-      final safeName = current.fileName
-          .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
-          .replaceAll(RegExp(r'\.apk
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'HAMA CS3 Smart Generator',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: background,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: gold,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
-      home: const HomeScreen(),
-    );
-  }
-}
-
-class ApkReport {
-  const ApkReport({
-    required this.fileName,
-    required this.sizeLabel,
-    required this.sha256,
-    required this.entryCount,
-    required this.dexFiles,
-    required this.resourceCount,
-    required this.assetCount,
-    required this.nativeLibraryCount,
-    required this.hasManifest,
-    required this.signals,
-  });
-
-  final String fileName;
-  final String sizeLabel;
-  final String sha256;
-  final int entryCount;
-  final List<String> dexFiles;
-  final int resourceCount;
-  final int assetCount;
-  final int nativeLibraryCount;
-  final bool hasManifest;
-  final List<String> signals;
-}
-
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
-  PlatformFile? selectedFile;
-  ApkReport? report;
-  bool analyzing = false;
-  bool generating = false;
-  String status = 'بانتظار اختيار ملف APK';
-  late final AnimationController glowController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    glowController.dispose();
-    super.dispose();
-  }
-
-  Future<void> pickApk() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['apk'],
-      withData: true,
-    );
-    if (!mounted || result == null || result.files.isEmpty) return;
-
-    final file = result.files.single;
-    setState(() {
-      selectedFile = file.bytes == null ? null : file;
-      report = null;
-      status = file.bytes == null
-          ? 'تعذرت قراءة الملف من الجهاز'
-          : file.size > maxApkBytes
-              ? 'الملف أكبر من الحد المسموح (350 MB)'
-              : 'تم اختيار الملف — جاهز للتحليل';
-    });
-  }
-
-  Future<void> analyzeApk() async {
-    final file = selectedFile;
-    final Uint8List? bytes = file?.bytes;
-    if (file == null || bytes == null || analyzing) return;
-    if (bytes.length > maxApkBytes) {
-      setState(() => status = 'الملف أكبر من الحد المسموح (350 MB)');
-      return;
-    }
-
-    setState(() {
-      analyzing = true;
-      report = null;
-      status = 'جارٍ فحص بنية الحزمة...';
-    });
-
-    await Future<void>.delayed(const Duration(milliseconds: 180));
-    try {
-      final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-      final files = archive.files.where((entry) => entry.isFile).toList();
-      final dexFiles = files
-          .where((entry) =>
-              RegExp(r'(^|/)classes\d*\.dex$').hasMatch(entry.name))
-          .toList();
-      final resourceCount =
-          files.where((entry) => entry.name.startsWith('res/')).length;
-      final assetCount =
-          files.where((entry) => entry.name.startsWith('assets/')).length;
-      final nativeLibraryCount =
-          files.where((entry) => entry.name.startsWith('lib/')).length;
-      final hasManifest =
-          files.any((entry) => entry.name == 'AndroidManifest.xml');
-
-      final signals = <String>{};
-      for (final dex in dexFiles) {
-        final raw = dex.content as List<int>;
-        final text = latin1.decode(raw, allowInvalid: true).toLowerCase();
-        if (text.contains('movie') || text.contains('film')) {
-          signals.add('مؤشرات أقسام أفلام');
-        }
-        if (text.contains('series') || text.contains('episode')) {
-          signals.add('مؤشرات أقسام مسلسلات');
-        }
-        if (text.contains('channel') || text.contains('live tv')) {
-          signals.add('مؤشرات بث مباشر');
-        }
-        if (text.contains('search')) signals.add('مؤشرات وظيفة البحث');
-        if (text.contains('retrofit') ||
-            text.contains('okhttp') ||
-            text.contains('ktor')) {
-          signals.add('مؤشرات مكتبات اتصال شبكي');
-        }
-      }
-
+      setState(() { conversion = .4; conversionText = 'تجميع تقرير التحليل'; });
+      final zip = Archive();
+      final json = utf8.encode(const JsonEncoder.withIndent('  ').convert(data));
+      final readme = utf8.encode('HAMA CS3 PREPARATION EVIDENCE\nPARTIAL — NOT AN INSTALLABLE .cs3 PLUGIN.\nContains static APK analysis only. Provider backend and Kotlin/DEX build are pending.');
+      zip.addFile(ArchiveFile('analysis_report.json', json.length, json));
+      zip.addFile(ArchiveFile('README.txt', readme.length, readme));
+      setState(() { conversion = .78; conversionText = 'ضغط الحزمة والتحقق من سلامتها'; });
+      final encoded = ZipEncoder().encode(zip);
+      if (encoded == null || encoded.isEmpty) throw StateError('فشل إنشاء الأرشيف');
+      final verified = ZipDecoder().decodeBytes(encoded, verify: true);
+      if (verified.files.length != 2) throw StateError('فشل التحقق من محتويات الأرشيف');
       if (!mounted) return;
+      final safe = r.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
       setState(() {
-        report = ApkReport(
-          fileName: file.name,
-          sizeLabel: '${(bytes.length / 1048576).toStringAsFixed(2)} MB',
-          sha256: sha256.convert(bytes).toString(),
-          entryCount: files.length,
-          dexFiles: dexFiles.map((entry) => entry.name).toList(),
-          resourceCount: resourceCount,
-          assetCount: assetCount,
-          nativeLibraryCount: nativeLibraryCount,
-          hasManifest: hasManifest,
-          signals: signals.toList()..sort(),
-        );
-        status = 'اكتمل الفحص البنيوي الأولي';
+        evidence = EvidencePackage('HAMA-CS3-Evidence-' + safe + '.zip', Uint8List.fromList(encoded));
+        conversion = 1; converting = false;
+        conversionText = 'اكتملت حزمة الأدلة فقط — بناء إضافة CS3 لم يكتمل';
       });
-    } catch (_) {
-      if (mounted) {
-        setState(() => status = 'تعذر تحليل الملف: الملف تالف أو ليس APK صالحاً.');
-      }
-    } finally {
-      if (mounted) setState(() => analyzing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned(
-              top: -120,
-              right: -100,
-              child: AnimatedBuilder(
-                animation: glowController,
-                builder: (context, child) => Container(
-                  width: 300,
-                  height: 300,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: gold.withOpacity(0.025 + glowController.value * 0.035),
-                  ),
-                ),
-              ),
-            ),
-            CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 32),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      _buildHeader(context),
-                      const SizedBox(height: 34),
-                      _buildHero(),
-                      const SizedBox(height: 30),
-                      const _SectionTitle(
-                        number: '01',
-                        title: 'اختر تطبيق APK',
-                        subtitle: 'حدد ملف التطبيق الحقيقي من جهازك',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildUploadCard(),
-                      const SizedBox(height: 16),
-                      _buildAnalyzeButton(),
-                      const SizedBox(height: 28),
-                      const _SectionTitle(
-                        number: '02',
-                        title: 'نتائج التحليل',
-                        subtitle: 'تظهر تفاصيل الفحص هنا بعد اكتماله',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildResults(),
-                      const SizedBox(height: 16),
-                      _buildGeneratorButton(),
-                      const SizedBox(height: 12),
-                      _buildGeneratorNotice(),
-                      const SizedBox(height: 26),
-                      const Center(
-                        child: Text(
-                          'HAMA CS3 • SMART GENERATOR',
-                          style: TextStyle(
-                            color: Colors.white30,
-                            fontSize: 9,
-                            letterSpacing: 1.6,
-                          ),
-                        ),
-                      ),
-                    ]),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFF4DFA9), gold, Color(0xFF80602E)],
-            ),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: const Icon(Icons.hub_rounded, color: background, size: 27),
-        ),
-        const SizedBox(width: 13),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'HAMA CS3',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.8,
-                ),
-              ),
-              Text(
-                'SMART GENERATOR',
-                style: TextStyle(
-                  color: gold,
-                  fontSize: 10,
-                  letterSpacing: 2,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          onPressed: () => showAboutDialog(
-            context: context,
-            applicationName: 'HAMA CS3 Smart Generator',
-            applicationVersion: '0.1.0',
-          ),
-          icon: const Icon(Icons.info_outline, color: Colors.white54),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHero() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF242A35), Color(0xFF11151D), Color(0xFF21190D)],
-        ),
-        border: Border.all(color: gold.withOpacity(0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.auto_awesome, color: gold, size: 15),
-              SizedBox(width: 7),
-              Text(
-                'APK ANALYSIS WORKSPACE',
-                style: TextStyle(
-                  color: gold,
-                  fontSize: 10,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'من تطبيق حقيقي\nإلى إضافة CS3',
-            style: TextStyle(
-              fontSize: 29,
-              height: 1.25,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'ارفع ملف APK أولاً، ثم ابدأ التحليل بخطوة مستقلة. '
-            'ستظهر الأدلة والنتائج في لوحة التحليل.',
-            style: TextStyle(
-              color: Colors.white60,
-              fontSize: 12,
-              height: 1.7,
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Row(
-            children: [
-              Icon(Icons.verified_user_outlined, color: gold, size: 15),
-              SizedBox(width: 6),
-              Text('فحص محلي', style: TextStyle(color: Colors.white70, fontSize: 10)),
-              SizedBox(width: 18),
-              Icon(Icons.fact_check_outlined, color: gold, size: 15),
-              SizedBox(width: 6),
-              Text('نتائج واضحة', style: TextStyle(color: Colors.white70, fontSize: 10)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildUploadCard() {
-    return InkWell(
-      onTap: analyzing ? null : pickApk,
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: panel,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selectedFile == null ? Colors.white12 : gold.withOpacity(0.8),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: gold.withOpacity(0.13),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.cloud_upload_outlined, color: gold, size: 28),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    selectedFile?.name ?? 'رفع تطبيق APK',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    selectedFile == null
-                        ? 'اضغط هنا لاختيار ملف APK'
-                        : '${(selectedFile!.size / 1048576).toStringAsFixed(2)} MB • تم الاختيار',
-                    style: const TextStyle(color: Colors.white54, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.arrow_forward_ios_rounded, color: gold, size: 16),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAnalyzeButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 56,
-      child: ElevatedButton.icon(
-        onPressed: selectedFile != null && !analyzing ? analyzeApk : null,
-        icon: analyzing
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: background),
-              )
-            : const Icon(Icons.manage_search_rounded),
-        label: Text(
-          analyzing ? 'جارٍ تحليل التطبيق...' : 'بدء تحليل التطبيق',
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: gold,
-          foregroundColor: background,
-          disabledBackgroundColor: Colors.white10,
-          disabledForegroundColor: Colors.white30,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildResults() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                analyzing
-                    ? Icons.sync
-                    : report != null
-                        ? Icons.check_circle_outline
-                        : Icons.hourglass_empty,
-                color: gold,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(status, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-          if (analyzing) ...[
-            const SizedBox(height: 16),
-            const LinearProgressIndicator(
-              color: gold,
-              backgroundColor: Colors.white12,
-            ),
-          ],
-          if (report != null) ...[
-            const Divider(color: Colors.white12, height: 28),
-            _InfoRow('اسم الملف', report!.fileName),
-            _InfoRow('حجم APK', report!.sizeLabel),
-            _InfoRow('عناصر الحزمة', report!.entryCount.toString()),
-            _InfoRow('ملفات DEX', report!.dexFiles.length.toString()),
-            _InfoRow('ملفات الموارد', report!.resourceCount.toString()),
-            _InfoRow('ملفات Assets', report!.assetCount.toString()),
-            _InfoRow('مكتبات Native', report!.nativeLibraryCount.toString()),
-            _InfoRow('AndroidManifest', report!.hasManifest ? 'موجود' : 'غير موجود'),
-            _InfoRow('SHA-256', '${report!.sha256.substring(0, 24)}…'),
-            if (report!.dexFiles.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              const Text('ملفات DEX المكتشفة', style: TextStyle(color: gold, fontSize: 11, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              ...report!.dexFiles.map(
-                (name) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(name, style: const TextStyle(color: Colors.white60, fontSize: 10)),
-                ),
-              ),
-            ],
-            const Divider(color: Colors.white12, height: 25),
-            const Text('المؤشرات المكتشفة', style: TextStyle(color: gold, fontSize: 12, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            if (report!.signals.isEmpty)
-              const Text('لم تظهر مؤشرات معروفة في هذا الفحص الأولي.', style: TextStyle(color: Colors.white54, fontSize: 11)),
-            ...report!.signals.map(
-              (signal) => Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_circle_outline, color: gold, size: 15),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(signal, style: const TextStyle(color: Colors.white70, fontSize: 11))),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'تنبيه: هذه نتائج فحص ثابت أولي، ولا تثبت وحدها عناوين API أو آليات التشغيل والمصادقة.',
-              style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.6),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGeneratorNotice() {
-    return Container(
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: const Color(0xFF19160F),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: gold.withOpacity(0.22)),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.construction_outlined, color: gold, size: 23),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('مولّد CS3 — تجهيز المشروع', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                SizedBox(height: 6),
-                Text(
-                  'الزر أعلاه ينشئ حزمة تحضير ZIP تتضمن تقرير التحليل والقيود المعروفة. هذه ليست إضافة .cs3 قابلة للتثبيت؛ يلزم بعد ذلك تنفيذ Backend موثّق وبناء Kotlin وDEX والتحقق من توافق Cloudstream.',
-                  style: TextStyle(color: Colors.white54, fontSize: 10, height: 1.6),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.number,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final String number;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(number, style: const TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 12)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(color: Colors.white38, fontSize: 11)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10))),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-, caseSensitive: false), '');
-      final savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: 'حفظ حزمة مشروع CS3 الأولية',
-        fileName: 'HAMA-CS3-Preparation-$safeName.zip',
-        type: FileType.custom,
-        allowedExtensions: const ['zip'],
-        bytes: Uint8List.fromList(zipBytes),
-      );
+    } catch (e) {
       if (!mounted) return;
-      if (savedPath == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم إلغاء حفظ الحزمة.')),
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('تم إنشاء حزمة التحضير وحفظها. هذه ليست إضافة .cs3 نهائية.'),
-            duration: Duration(seconds: 5),
-          ),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('فشل إنشاء الحزمة: $error')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => generating = false);
+      setState(() { converting = false; conversionText = 'فشل تجهيز الأدلة: ' + e.toString(); });
     }
   }
 
-  Widget _buildGeneratorButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 58,
-      child: ElevatedButton.icon(
-        onPressed: report != null && !analyzing && !generating
-            ? generatePreparationPackage
-            : null,
-        icon: generating
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: background,
-                ),
-              )
-            : const Icon(Icons.archive_outlined),
-        label: Text(
-          generating ? 'جارٍ تجهيز حزمة CS3...' : 'تجهيز مشروع الإضافة CS3',
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF252016),
-          foregroundColor: gold,
-          disabledBackgroundColor: Colors.white10,
-          disabledForegroundColor: Colors.white30,
-          side: BorderSide(color: gold.withOpacity(0.65)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(17),
-          ),
-        ),
-      ),
-    );
+  void openDownload() {
+    if (report == null || evidence == null) return;
+    Navigator.push(context, MaterialPageRoute<void>(
+      builder: (_) => DownloadPage(report: report!, evidence: evidence!)));
   }
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'HAMA CS3 Smart Generator',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: background,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: gold,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
-      ),
-      home: const HomeScreen(),
-    );
-  }
-}
-
-class ApkReport {
-  const ApkReport({
-    required this.fileName,
-    required this.sizeLabel,
-    required this.sha256,
-    required this.entryCount,
-    required this.dexFiles,
-    required this.resourceCount,
-    required this.assetCount,
-    required this.nativeLibraryCount,
-    required this.hasManifest,
-    required this.signals,
-  });
-
-  final String fileName;
-  final String sizeLabel;
-  final String sha256;
-  final int entryCount;
-  final List<String> dexFiles;
-  final int resourceCount;
-  final int assetCount;
-  final int nativeLibraryCount;
-  final bool hasManifest;
-  final List<String> signals;
-}
-
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
-
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
-  PlatformFile? selectedFile;
-  ApkReport? report;
-  bool analyzing = false;
-  bool generating = false;
-  String status = 'بانتظار اختيار ملف APK';
-  late final AnimationController glowController = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    glowController.dispose();
-    super.dispose();
-  }
-
-  Future<void> pickApk() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: const ['apk'],
-      withData: true,
-    );
-    if (!mounted || result == null || result.files.isEmpty) return;
-
-    final file = result.files.single;
-    setState(() {
-      selectedFile = file.bytes == null ? null : file;
-      report = null;
-      status = file.bytes == null
-          ? 'تعذرت قراءة الملف من الجهاز'
-          : file.size > maxApkBytes
-              ? 'الملف أكبر من الحد المسموح (350 MB)'
-              : 'تم اختيار الملف — جاهز للتحليل';
-    });
-  }
-
-  Future<void> analyzeApk() async {
-    final file = selectedFile;
-    final Uint8List? bytes = file?.bytes;
-    if (file == null || bytes == null || analyzing) return;
-    if (bytes.length > maxApkBytes) {
-      setState(() => status = 'الملف أكبر من الحد المسموح (350 MB)');
-      return;
-    }
-
-    setState(() {
-      analyzing = true;
-      report = null;
-      status = 'جارٍ فحص بنية الحزمة...';
-    });
-
-    await Future<void>.delayed(const Duration(milliseconds: 180));
-    try {
-      final archive = ZipDecoder().decodeBytes(bytes, verify: true);
-      final files = archive.files.where((entry) => entry.isFile).toList();
-      final dexFiles = files
-          .where((entry) =>
-              RegExp(r'(^|/)classes\d*\.dex$').hasMatch(entry.name))
-          .toList();
-      final resourceCount =
-          files.where((entry) => entry.name.startsWith('res/')).length;
-      final assetCount =
-          files.where((entry) => entry.name.startsWith('assets/')).length;
-      final nativeLibraryCount =
-          files.where((entry) => entry.name.startsWith('lib/')).length;
-      final hasManifest =
-          files.any((entry) => entry.name == 'AndroidManifest.xml');
-
-      final signals = <String>{};
-      for (final dex in dexFiles) {
-        final raw = dex.content as List<int>;
-        final text = latin1.decode(raw, allowInvalid: true).toLowerCase();
-        if (text.contains('movie') || text.contains('film')) {
-          signals.add('مؤشرات أقسام أفلام');
-        }
-        if (text.contains('series') || text.contains('episode')) {
-          signals.add('مؤشرات أقسام مسلسلات');
-        }
-        if (text.contains('channel') || text.contains('live tv')) {
-          signals.add('مؤشرات بث مباشر');
-        }
-        if (text.contains('search')) signals.add('مؤشرات وظيفة البحث');
-        if (text.contains('retrofit') ||
-            text.contains('okhttp') ||
-            text.contains('ktor')) {
-          signals.add('مؤشرات مكتبات اتصال شبكي');
-        }
-      }
-
-      if (!mounted) return;
-      setState(() {
-        report = ApkReport(
-          fileName: file.name,
-          sizeLabel: '${(bytes.length / 1048576).toStringAsFixed(2)} MB',
-          sha256: sha256.convert(bytes).toString(),
-          entryCount: files.length,
-          dexFiles: dexFiles.map((entry) => entry.name).toList(),
-          resourceCount: resourceCount,
-          assetCount: assetCount,
-          nativeLibraryCount: nativeLibraryCount,
-          hasManifest: hasManifest,
-          signals: signals.toList()..sort(),
-        );
-        status = 'اكتمل الفحص البنيوي الأولي';
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => status = 'تعذر تحليل الملف: الملف تالف أو ليس APK صالحاً.');
-      }
-    } finally {
-      if (mounted) setState(() => analyzing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Positioned(
-              top: -120,
-              right: -100,
-              child: AnimatedBuilder(
-                animation: glowController,
-                builder: (context, child) => Container(
-                  width: 300,
-                  height: 300,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: gold.withOpacity(0.025 + glowController.value * 0.035),
-                  ),
-                ),
-              ),
-            ),
-            CustomScrollView(
-              slivers: [
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 32),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      _buildHeader(context),
-                      const SizedBox(height: 34),
-                      _buildHero(),
-                      const SizedBox(height: 30),
-                      const _SectionTitle(
-                        number: '01',
-                        title: 'اختر تطبيق APK',
-                        subtitle: 'حدد ملف التطبيق الحقيقي من جهازك',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildUploadCard(),
-                      const SizedBox(height: 16),
-                      _buildAnalyzeButton(),
-                      const SizedBox(height: 28),
-                      const _SectionTitle(
-                        number: '02',
-                        title: 'نتائج التحليل',
-                        subtitle: 'تظهر تفاصيل الفحص هنا بعد اكتماله',
-                      ),
-                      const SizedBox(height: 12),
-                      _buildResults(),
-                      const SizedBox(height: 22),
-                      _buildGeneratorNotice(),
-                      const SizedBox(height: 26),
-                      const Center(
-                        child: Text(
-                          'HAMA CS3 • SMART GENERATOR',
-                          style: TextStyle(
-                            color: Colors.white30,
-                            fontSize: 9,
-                            letterSpacing: 1.6,
-                          ),
-                        ),
-                      ),
-                    ]),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFF4DFA9), gold, Color(0xFF80602E)],
-            ),
-            borderRadius: BorderRadius.circular(15),
-          ),
-          child: const Icon(Icons.hub_rounded, color: background, size: 27),
-        ),
-        const SizedBox(width: 13),
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'HAMA CS3',
-                style: TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.8,
-                ),
-              ),
-              Text(
-                'SMART GENERATOR',
-                style: TextStyle(
-                  color: gold,
-                  fontSize: 10,
-                  letterSpacing: 2,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          onPressed: () => showAboutDialog(
-            context: context,
-            applicationName: 'HAMA CS3 Smart Generator',
-            applicationVersion: '0.1.0',
-          ),
-          icon: const Icon(Icons.info_outline, color: Colors.white54),
-        ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(backgroundColor: bg, foregroundColor: gold,
+      title: const Text('التحليل والتحويل', style: TextStyle(fontWeight: FontWeight.w800))),
+    body: ListView(padding: const EdgeInsets.all(20), children: [
+      const _Section(number: '02', title: 'التحليل والتحويل', subtitle: 'كل عملية لها تقدم مستقل'),
+      const SizedBox(height: 18),
+      _Progress(title: 'تقدم التحليل', value: analysis, status: analysisText, active: busy),
+      const SizedBox(height: 14),
+      _Progress(title: 'تقدم تجهيز الحزمة', value: conversion, status: conversionText, active: converting),
+      if (error != null) ...[const SizedBox(height: 14), _Notice(text: error!, warning: true)],
+      if (report != null) ...[const SizedBox(height: 18), _Report(report: report!)],
+      if (evidence != null) ...[
+        const SizedBox(height: 16),
+        const _Notice(text: 'تنبيه: الناتج الحالي ZIP لتقرير الأدلة، وليس ملف .cs3 قابلاً للتثبيت. لم يكتمل بعد بناء Provider وKotlin/DEX والتحقق من توافق Cloudstream.', warning: true),
+        const SizedBox(height: 16),
+        SizedBox(height: 56, child: ElevatedButton.icon(
+          onPressed: openDownload, icon: const Icon(Icons.arrow_forward),
+          label: const Text('الانتقال إلى صفحة التحميل'),
+          style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg))),
       ],
-    );
-  }
-
-  Widget _buildHero() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF242A35), Color(0xFF11151D), Color(0xFF21190D)],
-        ),
-        border: Border.all(color: gold.withOpacity(0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.auto_awesome, color: gold, size: 15),
-              SizedBox(width: 7),
-              Text(
-                'APK ANALYSIS WORKSPACE',
-                style: TextStyle(
-                  color: gold,
-                  fontSize: 10,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'من تطبيق حقيقي\nإلى إضافة CS3',
-            style: TextStyle(
-              fontSize: 29,
-              height: 1.25,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'ارفع ملف APK أولاً، ثم ابدأ التحليل بخطوة مستقلة. '
-            'ستظهر الأدلة والنتائج في لوحة التحليل.',
-            style: TextStyle(
-              color: Colors.white60,
-              fontSize: 12,
-              height: 1.7,
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Row(
-            children: [
-              Icon(Icons.verified_user_outlined, color: gold, size: 15),
-              SizedBox(width: 6),
-              Text('فحص محلي', style: TextStyle(color: Colors.white70, fontSize: 10)),
-              SizedBox(width: 18),
-              Icon(Icons.fact_check_outlined, color: gold, size: 15),
-              SizedBox(width: 6),
-              Text('نتائج واضحة', style: TextStyle(color: Colors.white70, fontSize: 10)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildUploadCard() {
-    return InkWell(
-      onTap: analyzing ? null : pickApk,
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: panel,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selectedFile == null ? Colors.white12 : gold.withOpacity(0.8),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: gold.withOpacity(0.13),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: const Icon(Icons.cloud_upload_outlined, color: gold, size: 28),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    selectedFile?.name ?? 'رفع تطبيق APK',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    selectedFile == null
-                        ? 'اضغط هنا لاختيار ملف APK'
-                        : '${(selectedFile!.size / 1048576).toStringAsFixed(2)} MB • تم الاختيار',
-                    style: const TextStyle(color: Colors.white54, fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.arrow_forward_ios_rounded, color: gold, size: 16),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAnalyzeButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 56,
-      child: ElevatedButton.icon(
-        onPressed: selectedFile != null && !analyzing ? analyzeApk : null,
-        icon: analyzing
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: background),
-              )
-            : const Icon(Icons.manage_search_rounded),
-        label: Text(
-          analyzing ? 'جارٍ تحليل التطبيق...' : 'بدء تحليل التطبيق',
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: gold,
-          foregroundColor: background,
-          disabledBackgroundColor: Colors.white10,
-          disabledForegroundColor: Colors.white30,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildResults() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                analyzing
-                    ? Icons.sync
-                    : report != null
-                        ? Icons.check_circle_outline
-                        : Icons.hourglass_empty,
-                color: gold,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(status, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-              ),
-            ],
-          ),
-          if (analyzing) ...[
-            const SizedBox(height: 16),
-            const LinearProgressIndicator(
-              color: gold,
-              backgroundColor: Colors.white12,
-            ),
-          ],
-          if (report != null) ...[
-            const Divider(color: Colors.white12, height: 28),
-            _InfoRow('اسم الملف', report!.fileName),
-            _InfoRow('حجم APK', report!.sizeLabel),
-            _InfoRow('عناصر الحزمة', report!.entryCount.toString()),
-            _InfoRow('ملفات DEX', report!.dexFiles.length.toString()),
-            _InfoRow('ملفات الموارد', report!.resourceCount.toString()),
-            _InfoRow('ملفات Assets', report!.assetCount.toString()),
-            _InfoRow('مكتبات Native', report!.nativeLibraryCount.toString()),
-            _InfoRow('AndroidManifest', report!.hasManifest ? 'موجود' : 'غير موجود'),
-            _InfoRow('SHA-256', '${report!.sha256.substring(0, 24)}…'),
-            if (report!.dexFiles.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              const Text('ملفات DEX المكتشفة', style: TextStyle(color: gold, fontSize: 11, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              ...report!.dexFiles.map(
-                (name) => Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(name, style: const TextStyle(color: Colors.white60, fontSize: 10)),
-                ),
-              ),
-            ],
-            const Divider(color: Colors.white12, height: 25),
-            const Text('المؤشرات المكتشفة', style: TextStyle(color: gold, fontSize: 12, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            if (report!.signals.isEmpty)
-              const Text('لم تظهر مؤشرات معروفة في هذا الفحص الأولي.', style: TextStyle(color: Colors.white54, fontSize: 11)),
-            ...report!.signals.map(
-              (signal) => Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child: Row(
-                  children: [
-                    const Icon(Icons.check_circle_outline, color: gold, size: 15),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(signal, style: const TextStyle(color: Colors.white70, fontSize: 11))),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'تنبيه: هذه نتائج فحص ثابت أولي، ولا تثبت وحدها عناوين API أو آليات التشغيل والمصادقة.',
-              style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.6),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGeneratorNotice() {
-    return Container(
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: const Color(0xFF19160F),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: gold.withOpacity(0.22)),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.construction_outlined, color: gold, size: 23),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('مولّد CS3 — المرحلة التالية', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
-                SizedBox(height: 6),
-                Text(
-                  'إنشاء ملف .cs3 سيُفعّل بعد ربط نتائج التحليل بمولّد Cloudstream وتجهيز بناء Kotlin وDEX والتحقق من توافق الحزمة. لن نصدر إضافة شكلية غير قابلة للتشغيل.',
-                  style: TextStyle(color: Colors.white54, fontSize: 10, height: 1.6),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ]),
+  );
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({
-    required this.number,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final String number;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(number, style: const TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 12)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 4),
-              Text(subtitle, style: const TextStyle(color: Colors.white38, fontSize: 11)),
-            ],
-          ),
-        ),
-      ],
-    );
+class DownloadPage extends StatelessWidget {
+  const DownloadPage({super.key, required this.report, required this.evidence});
+  final ApkReport report;
+  final EvidencePackage evidence;
+  Future<void> save(BuildContext context) async {
+    final path = await FilePicker.platform.saveFile(dialogTitle: 'حفظ حزمة أدلة HAMA CS3',
+      fileName: evidence.name, type: FileType.custom, allowedExtensions: const ['zip'],
+      bytes: evidence.bytes);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(path == null ? 'تم إلغاء الحفظ' : 'تم حفظ حزمة الأدلة')));
   }
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(backgroundColor: bg, foregroundColor: gold,
+      title: const Text('التحميل', style: TextStyle(fontWeight: FontWeight.w800))),
+    body: ListView(padding: const EdgeInsets.all(22), children: [
+      const _Section(number: '03', title: 'صفحة التحميل', subtitle: 'ملف ناتج الفحص'),
+      const SizedBox(height: 24),
+      Container(padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: gold.withOpacity(.35))),
+        child: Column(children: [
+          Container(width: 92, height: 92,
+            decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFF4DFA9), gold, Color(0xFF80602E)]),
+              borderRadius: BorderRadius.circular(25)),
+            child: const Icon(Icons.inventory_2_outlined, color: bg, size: 48)),
+          const SizedBox(height: 18),
+          const Text('حزمة أدلة التحليل', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 8),
+          Text(report.fileName, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 8),
+          Text(evidence.name, textAlign: TextAlign.center, style: const TextStyle(color: gold, fontSize: 11)),
+          const SizedBox(height: 18),
+          const _Notice(text: 'هذا ZIP يحتوي تقرير التحليل فقط، وليس إضافة .cs3. لن نغيّر امتداده أو نقدمه كإضافة مكتملة.', warning: true),
+          const SizedBox(height: 20),
+          SizedBox(width: double.infinity, height: 56,
+            child: ElevatedButton.icon(onPressed: () => save(context),
+              icon: const Icon(Icons.download), label: const Text('تحميل حزمة الأدلة إلى الهاتف'),
+              style: ElevatedButton.styleFrom(backgroundColor: gold, foregroundColor: bg))),
+        ])),
+    ]),
+  );
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
-
-  final String label;
-  final String value;
-
+class _Header extends StatelessWidget {
+  const _Header();
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10))),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Row(children: [
+    Container(width: 48, height: 48,
+      decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFFF4DFA9), gold, Color(0xFF80602E)]),
+        borderRadius: BorderRadius.circular(15)),
+      child: const Icon(Icons.hub_rounded, color: bg, size: 27)),
+    const SizedBox(width: 13),
+    const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('HAMA CS3', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: 1.8)),
+      Text('SMART GENERATOR', style: TextStyle(color: gold, fontSize: 10, letterSpacing: 2)),
+    ])),
+    IconButton(onPressed: () => showAboutDialog(context: context,
+      applicationName: 'HAMA CS3 Smart Generator', applicationVersion: '0.2.0'),
+      icon: const Icon(Icons.info_outline, color: Colors.white54)),
+  ]);
+}
+class _Section extends StatelessWidget {
+  const _Section({required this.number, required this.title, required this.subtitle});
+  final String number, title, subtitle;
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Text(number, style: const TextStyle(color: gold, fontWeight: FontWeight.w900)),
+    const SizedBox(width: 12),
+    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 4),
+      Text(subtitle, style: const TextStyle(color: Colors.white38, fontSize: 11)),
+    ])),
+  ]);
+}
+class _Progress extends StatelessWidget {
+  const _Progress({required this.title, required this.value, required this.status, required this.active});
+  final String title, status;
+  final double value;
+  final bool active;
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w800))),
+        Text((value * 100).round().toString() + '%', style: const TextStyle(color: gold, fontWeight: FontWeight.w900))]),
+      const SizedBox(height: 12),
+      ClipRRect(borderRadius: BorderRadius.circular(20),
+        child: LinearProgressIndicator(value: value, minHeight: 9, color: gold, backgroundColor: Colors.white12)),
+      const SizedBox(height: 10),
+      Row(children: [
+        if (active) const SizedBox(width: 13, height: 13, child: CircularProgressIndicator(strokeWidth: 2, color: gold)),
+        if (active) const SizedBox(width: 8),
+        Expanded(child: Text(status, style: const TextStyle(color: Colors.white60, fontSize: 11))),
+      ]),
+    ]));
+}
+class _Report extends StatelessWidget {
+  const _Report({required this.report});
+  final ApkReport report;
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white10)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Row(children: [Icon(Icons.fact_check_outlined, color: gold), SizedBox(width: 10),
+        Text('نتائج الفحص البنيوي', style: TextStyle(fontWeight: FontWeight.w900))]),
+      const Divider(color: Colors.white12, height: 28),
+      _Info('اسم الملف', report.fileName), _Info('حجم APK', report.size),
+      _Info('عناصر الحزمة', report.entries.toString()), _Info('ملفات DEX', report.dex.length.toString()),
+      _Info('ملفات الموارد', report.resources.toString()), _Info('ملفات Assets', report.assets.toString()),
+      _Info('مكتبات Native', report.nativeLibs.toString()),
+      _Info('AndroidManifest', report.manifest ? 'موجود' : 'غير موجود'),
+      _Info('SHA-256', report.sha.substring(0, 24) + '…'),
+      const SizedBox(height: 12),
+      const Text('المؤشرات المكتشفة', style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 8),
+      if (report.signals.isEmpty) const Text('لم تظهر مؤشرات معروفة في الفحص الأولي.', style: TextStyle(color: Colors.white54)),
+      ...report.signals.map((s) => Padding(padding: const EdgeInsets.only(bottom: 7),
+        child: Row(children: [const Icon(Icons.check_circle_outline, color: gold, size: 15),
+          const SizedBox(width: 8), Expanded(child: Text(s, style: const TextStyle(color: Colors.white70, fontSize: 11)))]))),
+      const SizedBox(height: 8),
+      const Text('هذه نتائج فحص ثابت أولي ولا تثبت وحدها عناوين API أو آليات التشغيل والمصادقة.',
+        style: TextStyle(color: Colors.white38, fontSize: 10, height: 1.6)),
+    ]));
+}
+class _Info extends StatelessWidget {
+  const _Info(this.label, this.value);
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 9),
+    child: Row(children: [Expanded(child: Text(label, style: const TextStyle(color: Colors.white54, fontSize: 10))),
+      Flexible(child: Text(value, textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)))]));
+}
+class _Notice extends StatelessWidget {
+  const _Notice({required this.text, this.warning = false});
+  final String text;
+  final bool warning;
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(color: warning ? const Color(0xFF211B10) : panel,
+      borderRadius: BorderRadius.circular(16), border: Border.all(color: gold.withOpacity(.3))),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Icon(Icons.info_outline, color: gold, size: 20), const SizedBox(width: 10),
+      Expanded(child: Text(text, style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.6))),
+    ]));
 }
