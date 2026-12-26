@@ -18,13 +18,15 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from analyzer.redactor import redact_text
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("HAMA_DATA_DIR", "/var/lib/hama"))
 DB = DATA / "jobs.sqlite3"
 MAX_UPLOAD = int(os.environ.get("HAMA_MAX_UPLOAD_BYTES", str(250 * 1024 * 1024)))
 MAX_JOBS = int(os.environ.get("HAMA_MAX_CONCURRENT_JOBS", "2"))
+MAX_PENDING_JOBS = int(os.environ.get("HAMA_MAX_PENDING_JOBS", "8"))
+MAX_PENDING_PER_OWNER = int(os.environ.get("HAMA_MAX_PENDING_PER_OWNER", "3"))
 TIMEOUT = int(os.environ.get("HAMA_JOB_TIMEOUT_SECONDS", "900"))
 TOKENS = [x.strip() for x in os.environ.get("HAMA_API_TOKENS", "").split(",") if x.strip()]
 POOL = ThreadPoolExecutor(max_workers=max(1, min(MAX_JOBS, 4)))
@@ -111,7 +113,31 @@ def run_job(job_id: str, workdir: Path, apk_path: Path) -> None:
     except subprocess.TimeoutExpired:
         update_job(job_id, status="failed", stage="timeout", error="ANALYSIS_TIMEOUT")
     except Exception as exc:
-        update_job(job_id, status="failed", stage="failed", error=str(exc)[:2000])
+        update_job(job_id, status="failed", stage="failed", error=redact_text(str(exc))[:2000])
+
+
+@app.on_event("startup")
+def recover_interrupted_jobs() -> None:
+    """Requeue uploads accepted before a restart; mark interrupted workers honestly."""
+    with db() as conn:
+        conn.execute(
+            "UPDATE jobs SET status='failed', stage='interrupted', error='SERVICE_RESTARTED_DURING_ANALYSIS', updated=strftime('%s','now') "
+            "WHERE status='running'"
+        )
+        conn.execute(
+            "UPDATE jobs SET status='failed', stage='interrupted', error='UPLOAD_INTERRUPTED_BY_SERVICE_RESTART', updated=strftime('%s','now') "
+            "WHERE status='uploading'"
+        )
+        queued = conn.execute(
+            "SELECT id, workdir FROM jobs WHERE status='queued'"
+        ).fetchall()
+    for row in queued:
+        workdir = Path(row["workdir"])
+        apk_path = workdir / "input.apk"
+        if apk_path.is_file():
+            POOL.submit(run_job, row["id"], workdir, apk_path)
+        else:
+            update_job(row["id"], status="failed", stage="interrupted", error="QUEUED_APK_MISSING")
 
 
 @app.get("/v1/health")
@@ -129,8 +155,25 @@ async def create_job(file: UploadFile = File(...), owner: str = Depends(owner_fr
     workdir = DATA / job_id
     workdir.mkdir(parents=True, exist_ok=False)
     apk_path = workdir / "input.apk"
+    reserved = False
     size = 0
     try:
+        with db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            global_pending = conn.execute(
+                "SELECT COUNT(*) FROM jobs WHERE status IN ('uploading','queued','running')"
+            ).fetchone()[0]
+            owner_pending = conn.execute(
+                "SELECT COUNT(*) FROM jobs WHERE owner=? AND status IN ('uploading','queued','running')",
+                (owner,),
+            ).fetchone()[0]
+            if global_pending >= MAX_PENDING_JOBS or owner_pending >= MAX_PENDING_PER_OWNER:
+                raise HTTPException(429, "Analyzer queue is full; retry after an existing job completes")
+            conn.execute(
+                "INSERT INTO jobs(id,owner,status,stage,progress,filename,workdir,created,updated) VALUES(?,?,?,?,?,?,?,?,?)",
+                (job_id, owner, "uploading", "uploading", 0, filename, str(workdir), time.time(), time.time()),
+            )
+            reserved = True
         with apk_path.open("wb") as target:
             while chunk := await file.read(1024 * 1024):
                 size += len(chunk)
@@ -141,14 +184,13 @@ async def create_job(file: UploadFile = File(...), owner: str = Depends(owner_fr
             raise HTTPException(400, "Uploaded file is too small to be a valid APK archive")
         if not zipfile.is_zipfile(apk_path):
             raise HTTPException(400, "Uploaded file is not a valid ZIP-based APK")
-        with db() as conn:
-            conn.execute(
-                "INSERT INTO jobs(id,owner,status,stage,progress,filename,workdir,created,updated) VALUES(?,?,?,?,?,?,?,?,?)",
-                (job_id, owner, "queued", "queued", 0, filename, str(workdir), time.time(), time.time()),
-            )
+        update_job(job_id, status="queued", stage="queued", progress=0)
         POOL.submit(run_job, job_id, workdir, apk_path)
         return {"job_id": job_id, "status": "queued", "status_url": f"/v1/jobs/{job_id}"}
     except Exception:
+        if reserved:
+            with db() as conn:
+                conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
         shutil.rmtree(workdir, ignore_errors=True)
         raise
     finally:
