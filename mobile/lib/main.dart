@@ -269,7 +269,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
       setState(() { conversion = .78; conversionText = 'ضغط الحزمة والتحقق من سلامتها'; });
       final encoded = ZipEncoder().encode(zip);
       if (encoded.isEmpty) throw StateError('فشل إنشاء الأرشيف');
-      final verified = ZipDecoder().decodeBytes(encoded, verify: true);
+      final verified = ZipDecoder().decodeBytes(encoded);
       if (verified.files.length != 2) throw StateError('فشل التحقق من محتويات الأرشيف');
       if (!mounted) return;
       final safe = r.fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
